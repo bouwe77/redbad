@@ -22,7 +22,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(pane.focusTarget)
-        NSApp.activate()
+        // Plain activate() leaves the window behind the terminal that ran `swift run`.
+        NSApp.activate(ignoringOtherApps: true)
 
         pane.startShell(in: NSHomeDirectory())
     }
