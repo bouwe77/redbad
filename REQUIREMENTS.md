@@ -17,6 +17,10 @@ understand. It does what is listed here and nothing more.
 
 - Open multiple windows, each with one or more tabs.
 - Use the tabs built into macOS.
+- Give every window a unique name: two random West Frisian words. The title bar shows it
+  before the title of the current pane.
+- Show an overview of all windows, tabs and panes, to go to one or open a new window.
+  Each pane shows its program and folder. At the prompt, the program is the shell.
 - Split a tab into panes, in any direction and as often as needed.
 - Each pane runs its own shell.
 - A new tab or pane starts in the folder of the current pane.
@@ -33,6 +37,7 @@ understand. It does what is listed here and nothing more.
 |---|---|
 | New window | `Cmd+N` |
 | New tab | `Cmd+T` |
+| Show the overview | `Cmd+K` |
 | Add a pane on the right | `Cmd+D` |
 | Add a pane on that side | `Cmd+Shift+arrow` |
 | Move to the pane on that side | `Cmd+arrow` |

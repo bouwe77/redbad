@@ -11,6 +11,11 @@ final class TabView: NSView {
     /// Called when the last pane is gone.
     var onEmpty: (() -> Void)?
 
+    /// The name of the window this tab is in. All tabs in a window have the same name.
+    var name = "" {
+        didSet { updateTitle() }
+    }
+
     private(set) var focused: PaneView
     private var focusObserver: NSKeyValueObservation?
 
@@ -113,7 +118,7 @@ final class TabView: NSView {
         }
     }
 
-    private func focus(_ pane: PaneView) {
+    func focus(_ pane: PaneView) {
         window?.makeFirstResponder(pane.focusTarget)
         // Also needed when this pane already had focus but the number of panes changed.
         focusChanged()
@@ -124,7 +129,13 @@ final class TabView: NSView {
             focused = pane
         }
         for pane in panes { pane.alphaValue = pane === focused ? 1 : 0.5 }
-        window?.title = focused.title
+        updateTitle()
+    }
+
+    /// The title bar shows the name of the window too, the tab only the title of the pane.
+    private func updateTitle() {
+        window?.title = "\(name) - \(focused.title)"
+        window?.tab.title = focused.title
     }
 
     // MARK: Helpers

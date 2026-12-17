@@ -64,12 +64,25 @@ final class PaneView: NSView, LocalProcessTerminalViewDelegate {
     /// True while a program, such as `claude`, has control of the terminal instead of the shell.
     /// Background jobs (`command &`) don't count: many prompts keep helpers running that way.
     var isRunningProgram: Bool {
+        guard let shell = shellInfo else { return false }
+        return shell.e_tpgid != shell.pbi_pgid
+    }
+
+    /// What runs here and in which folder, such as "claude - redbad", or "zsh - redbad" at the prompt.
+    var summary: String {
+        guard let shell = shellInfo, let program = programName(pid_t(bitPattern: shell.e_tpgid)),
+              let directory = currentDirectory else { return title }
+        let folder = directory == NSHomeDirectory() ? "~" : (directory as NSString).lastPathComponent
+        return "\(program) - \(folder)"
+    }
+
+    private var shellInfo: proc_bsdinfo? {
         var info = proc_bsdinfo()
         let size = Int32(MemoryLayout.size(ofValue: info))
         guard terminal.process.running,
               proc_pidinfo(terminal.process.shellPid, PROC_PIDTBSDINFO, 0, &info, size) == size
-        else { return false }
-        return info.e_tpgid != info.pbi_pgid
+        else { return nil }
+        return info
     }
 
     /// The folder the shell is in right now. Asks macOS, so it works with any shell setup.
@@ -96,6 +109,29 @@ final class PaneView: NSView, LocalProcessTerminalViewDelegate {
     }
     func sizeChanged(source: LocalProcessTerminalView, newCols: Int, newRows: Int) {}
     func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
+}
+
+/// The name a program was started with. The file name is less useful: for `claude` that is a version number.
+private func programName(_ pid: pid_t) -> String? {
+    var request = [CTL_KERN, KERN_PROCARGS2, pid]
+    var size = 0
+    if sysctl(&request, 3, nil, &size, nil, 0) == 0, size > 4 {
+        var bytes = [UInt8](repeating: 0, count: size)
+        if sysctl(&request, 3, &bytes, &size, nil, 0) == 0, size > 4 {
+            // The number of arguments (4 bytes), the path of the file, zeros, and then the arguments.
+            let name = bytes[4..<size].drop { $0 != 0 }.drop { $0 == 0 }.prefix { $0 != 0 }
+            // A login shell starts with a dash.
+            let text = String(decoding: name, as: UTF8.self).drop { $0 == "-" }
+            // `npm` puts its whole command line here. A full path can have spaces of its own.
+            let program = text.hasPrefix("/") ? text : text.prefix { $0 != " " }
+            if !program.isEmpty { return (String(program) as NSString).lastPathComponent }
+        }
+    }
+    // Programs of another user, such as `sudo`, only share their short name.
+    var info = proc_bsdshortinfo()
+    let length = Int32(MemoryLayout.size(ofValue: info))
+    guard proc_pidinfo(pid, PROC_PIDT_SHORTBSDINFO, 0, &info, length) == length else { return nil }
+    return withUnsafeBytes(of: &info.pbsi_comm) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
 }
 
 /// Shows for a moment that the selected text was copied. Invisible the rest of the time.

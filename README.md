@@ -18,6 +18,7 @@ A small terminal app for macOS with keyboard shortcuts to manage windows, tabs a
 |---|---|
 | New window | `Cmd+N` |
 | New tab | `Cmd+T` |
+| Show all windows, tabs and panes, and go to one | `Cmd+K` |
 | Previous / next tab | `Cmd+Option+Left` / `Cmd+Option+Right` |
 | Go to tab 1 to 9 | `Cmd+1` to `Cmd+9` |
 | Add a pane on the right | `Cmd+D` |
@@ -26,6 +27,7 @@ A small terminal app for macOS with keyboard shortcuts to manage windows, tabs a
 | Close the current pane | `Cmd+W` |
 | Open a link | `Cmd+click` |
 
+Every window gets a random name in West Frisian, so you can find it in the overview.
 New tabs and panes start in the folder you are in. Redbad asks before it closes
 something that still has a program running.
 
@@ -48,6 +50,7 @@ download yet.
 Use `swift run` to build and start Redbad without installing it.
 
 - `Sources/Redbad/main.swift`: windows, the menu and its shortcuts
+- `Sources/Redbad/WindowNames.swift`: the words for window names, easy to change
 - `Sources/Redbad/TabView.swift`: the panes in a tab
 - `Sources/Redbad/PaneView.swift`: one terminal, and the only file that knows about SwiftTerm
 

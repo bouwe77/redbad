@@ -47,7 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     // MARK: Menu actions
 
     @objc func newWindow(_ sender: Any?) {
-        let window = makeWindow()
+        let window = makeWindow(named: randomWindowName(except: Set(windows.compactMap(tab).map(\.name))))
         if let current = NSApp.mainWindow {
             window.setFrame(current.frame, display: false)
             let topLeft = NSPoint(x: current.frame.minX, y: current.frame.maxY)
@@ -61,11 +61,63 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// macOS also calls this for the + button in the tab bar, and shows that button because this exists.
     @objc func newWindowForTab(_ sender: Any?) {
         guard let current = NSApp.mainWindow else { return newWindow(sender) }
-        let directory = tab(current)?.focused.currentDirectory
-        let window = makeWindow()
+        guard let currentTab = tab(current) else { return }
+        let directory = currentTab.focused.currentDirectory
+        let window = makeWindow(named: currentTab.name)
         // Next to the current tab, also when that is not the last one.
         current.addTabbedWindow(window, ordered: .above)
         show(window, in: directory ?? NSHomeDirectory())
+    }
+
+    /// Shows all windows, tabs and panes in a menu in the middle of the current window.
+    /// A window with one tab, or a tab with one pane, doesn't get an extra level.
+    @objc func showOverview(_ sender: Any?) {
+        settleNames()
+        let menu = NSMenu()
+        /// Every item goes to a pane. For a window or tab that is the pane that had focus last.
+        func add(_ title: String, _ pane: PaneView, level: Int) {
+            let item = NSMenuItem(title: title, action: #selector(goToPane(_:)), keyEquivalent: "")
+            item.representedObject = pane
+            item.indentationLevel = level * 2
+            menu.addItem(item)
+        }
+        func addPanes(of tab: TabView, level: Int) {
+            for pane in tab.panes { add(pane.summary, pane, level: level) }
+        }
+        menu.addItem(.sectionHeader(title: "Open"))
+        for windows in tabsByWindow() {
+            let tabs = windows.compactMap(tab)
+            guard let front = windows[0].tabGroup?.selectedWindow.flatMap(tab) ?? tabs.first else { continue }
+            let isSingle = tabs.count == 1 && front.panes.count == 1
+            add(isSingle ? "\(front.name) - \(front.focused.summary)" : front.name, front.focused, level: 0)
+            menu.items.last?.state = NSApp.mainWindow.map(windows.contains) == true ? .on : .off
+            if isSingle { continue }
+            if tabs.count == 1 {
+                addPanes(of: front, level: 1)
+                continue
+            }
+            for (index, tab) in tabs.enumerated() {
+                // The same number as in Cmd+1 to Cmd+9.
+                let isSplit = tab.panes.count > 1
+                add(isSplit ? "Tab \(index + 1)" : tab.focused.summary, tab.focused, level: 1)
+                if isSplit { addPanes(of: tab, level: 2) }
+            }
+        }
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "New Window", action: #selector(newWindow(_:)), keyEquivalent: "n")
+
+        // Without a current window, such as when all are minimized, use the screen.
+        guard let area = NSApp.mainWindow?.frame ?? NSScreen.main?.visibleFrame else { return }
+        let topLeft = NSPoint(x: area.midX - menu.size.width / 2, y: area.midY + menu.size.height / 2)
+        menu.popUp(positioning: nil, at: topLeft, in: nil)
+    }
+
+    @objc func goToPane(_ sender: NSMenuItem) {
+        // No window means the pane closed while the menu was open.
+        guard let pane = sender.representedObject as? PaneView, let window = pane.window else { return }
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
+        tab(window)?.focus(pane)
     }
 
     @objc func selectTab(_ sender: NSMenuItem) {
@@ -99,14 +151,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         if confirmStopping(pane.isRunningProgram ? 1 : 0, "Close this pane?", button: "Close") { tab.close(pane) }
     }
 
-    /// No shortcuts while a question is open.
-    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool { NSApp.modalWindow == nil }
+    /// macOS calls this before it shows a menu or looks for a shortcut.
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        // Only list the tabs that exist.
+        if menuItem.action == #selector(selectTab(_:)) {
+            menuItem.isHidden = menuItem.tag > NSApp.mainWindow?.tabGroup?.windows.count ?? 1
+        }
+        // No shortcuts while a question is open.
+        return NSApp.modalWindow == nil
+    }
 
     // MARK: Windows
 
     private func tab(_ window: NSWindow) -> TabView? { window.contentView as? TabView }
 
-    private func makeWindow() -> NSWindow {
+    /// What you see as one window is one NSWindow per tab. Oldest window first, so the order stays the same.
+    private func tabsByWindow() -> [[NSWindow]] {
+        var seen: Set<NSWindow> = []
+        return windows.sorted { $0.windowNumber < $1.windowNumber }.compactMap { window in
+            guard !seen.contains(window) else { return nil }
+            let tabs = window.tabGroup?.windows.filter(windows.contains) ?? []
+            let all = tabs.isEmpty ? [window] : tabs
+            seen.formUnion(all)
+            return all
+        }
+    }
+
+    /// Dragging a tab to another window, or out of one, can change the name it should have.
+    @objc private func settleNames() {
+        let groups = tabsByWindow()
+        let moved = groups.indices.lazy.compactMap { index in
+            NSApp.mainWindow.flatMap(groups[index].firstIndex(of:)).map { (window: index, tab: $0) }
+        }.first
+        let names = settledNames(groups.map { $0.map { tab($0)?.name ?? "" } }, moved: moved)
+        for (tabs, name) in zip(groups, names) {
+            for tab in tabs.compactMap(tab) where tab.name != name { tab.name = name }
+        }
+    }
+
+    /// Waits until dragging is done: until then macOS is still moving tabs around.
+    private func settleNamesSoon() {
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(settleNames), object: nil)
+        perform(#selector(settleNames), with: nil, afterDelay: 0.1, inModes: [.default])
+    }
+
+    func windowDidBecomeMain(_ notification: Notification) { settleNamesSoon() }
+    func windowDidMove(_ notification: Notification) { settleNamesSoon() }
+
+    private func makeWindow(named name: String) -> NSWindow {
         let tab = TabView(frame: NSRect(x: 0, y: 0, width: 900, height: 560))
         let window = NSWindow(
             contentRect: tab.frame,
@@ -117,6 +209,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         window.isReleasedWhenClosed = false
         window.contentMinSize = NSSize(width: 300, height: 200)
         window.contentView = tab
+        tab.name = name
         window.delegate = self
         windows.insert(window)
 
@@ -163,6 +256,7 @@ func makeMenu() -> NSMenu {
     add("File", [
         item("New Window", #selector(AppDelegate.newWindow(_:)), "n"),
         item("New Tab", #selector(AppDelegate.newWindowForTab(_:)), "t"),
+        item("Overview…", #selector(AppDelegate.showOverview(_:)), "k"),
         item("Close Pane", #selector(AppDelegate.closePane(_:)), "w"),
     ])
     add("Edit", [
