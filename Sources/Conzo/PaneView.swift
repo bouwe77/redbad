@@ -42,6 +42,34 @@ final class PaneView: NSView, LocalProcessTerminalViewDelegate {
         )
     }
 
+    /// Tells the shell, and the programs in it, that their terminal is gone.
+    func stopShell() {
+        onExit = nil
+        // A pid of 0 would signal Conzo itself.
+        if terminal.process.running, terminal.process.shellPid > 0 { kill(terminal.process.shellPid, SIGHUP) }
+    }
+
+    /// True while a program, such as `claude`, has control of the terminal instead of the shell.
+    /// Background jobs (`command &`) don't count: many prompts keep helpers running that way.
+    var isRunningProgram: Bool {
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout.size(ofValue: info))
+        guard terminal.process.running,
+              proc_pidinfo(terminal.process.shellPid, PROC_PIDTBSDINFO, 0, &info, size) == size
+        else { return false }
+        return info.e_tpgid != info.pbi_pgid
+    }
+
+    /// The folder the shell is in right now. Asks macOS, so it works with any shell setup.
+    var currentDirectory: String? {
+        var info = proc_vnodepathinfo()
+        let size = Int32(MemoryLayout.size(ofValue: info))
+        guard proc_pidinfo(terminal.process.shellPid, PROC_PIDVNODEPATHINFO, 0, &info, size) == size else { return nil }
+        return withUnsafeBytes(of: &info.pvi_cdir.vip_path) { bytes in
+            String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
+        }
+    }
+
     // MARK: LocalProcessTerminalViewDelegate
 
     func setTerminalTitle(source: LocalProcessTerminalView, title: String) { onTitleChange?(title) }

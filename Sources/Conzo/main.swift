@@ -13,6 +13,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let busy = windows.filter(isBusy).count
+        guard busy > 0 else { return .terminateNow }
+        let text = busy == 1 ? "A program is still running. It will be stopped."
+            : "Programs are still running in \(busy) tabs. They will be stopped."
+        return confirm("Quit Conzo?", text, button: "Quit") ? .terminateNow : .terminateCancel
+    }
+
+    /// Called for Cmd+W and the close buttons, but not when the shell itself exits.
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        !isBusy(sender)
+            || confirm("Close this tab?", "A program is still running in it. It will be stopped.", button: "Close")
+    }
+
+    private func isBusy(_ window: NSWindow) -> Bool {
+        (window.contentView as? PaneView)?.isRunningProgram ?? false
+    }
+
+    /// Enter confirms, Escape cancels.
+    private func confirm(_ title: String, _ text: String, button: String) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = text
+        alert.addButton(withTitle: button)
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
     // MARK: Menu actions
 
     @objc func newWindow(_ sender: Any?) {
