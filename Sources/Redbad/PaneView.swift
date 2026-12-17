@@ -19,6 +19,8 @@ final class PaneView: NSView, LocalProcessTerminalViewDelegate {
         clipboardGuard = ClipboardGuard(terminal)
         super.init(frame: frame)
         terminal.autoresizingMask = [.width, .height]
+        // Lines of earlier output to keep. SwiftTerm's default is only 500.
+        terminal.changeScrollback(10_000)
         terminal.processDelegate = self
         terminal.terminalDelegate = clipboardGuard
         addSubview(terminal)

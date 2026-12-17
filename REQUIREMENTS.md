@@ -49,8 +49,8 @@ understand. It does what is listed here and nothing more.
 ### Terminal basics
 
 - Select, copy and paste text.
-- Scroll back through earlier output.
-- Open links by clicking them.
+- Scroll back through earlier output, up to 10,000 lines per pane.
+- Open links with `Cmd+click`, so selecting text never opens one by accident.
 - Claude Code works well, including its colors, keyboard input and screen updates.
 
 ## Technical choices
