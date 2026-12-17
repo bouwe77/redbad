@@ -20,6 +20,8 @@ final class TabView: NSView {
     var layout: [LayoutPart]?
 
     private(set) var focused: PaneView
+    /// The folder and command of panes that come from a layout. Saving keeps those, whatever happened in the pane.
+    private var configured: [PaneView: LayoutPart] = [:]
     private var focusObserver: NSKeyValueObservation?
 
     override init(frame: NSRect) {
@@ -50,6 +52,7 @@ final class TabView: NSView {
             guard let parts = part.row ?? part.column else {
                 let pane = PaneView(frame: frame)
                 new.append((pane, part))
+                configured[pane] = LayoutPart(dir: part.dir, run: part.run)
                 return pane
             }
             let split = SplitView(frame: frame)
@@ -67,6 +70,28 @@ final class TabView: NSView {
         focused = new[0].pane
         for (pane, part) in new { start(pane, in: part.dir ?? "~", run: part.run) }
         focus(new[0].pane)
+    }
+
+    /// The panes as they are now, for saving.
+    func layoutPart() -> LayoutPart { part(of: subviews[0]) }
+
+    /// After saving, the panes keep what was saved, also the ones that were added.
+    func keepAsSaved() {
+        for pane in panes { configured[pane] = part(of: pane) }
+    }
+
+    private func part(of view: NSView) -> LayoutPart {
+        if let pane = view as? PaneView {
+            return configured[pane] ?? LayoutPart(dir: pane.currentDirectory.map { ($0 as NSString).abbreviatingWithTildeInPath })
+        }
+        guard let split = view as? SplitView else { return LayoutPart() }
+        let sizes = LayoutPart.sizes(split.lengths.map(Double.init))
+        let parts = zip(split.arrangedSubviews, sizes).map { view, size in
+            var part = part(of: view)
+            part.size = size
+            return part
+        }
+        return split.isVertical ? LayoutPart(row: parts) : LayoutPart(column: parts)
     }
 
     func stop() {
@@ -112,6 +137,7 @@ final class TabView: NSView {
     func close(_ pane: PaneView) {
         guard pane.isDescendant(of: self) else { return }
         pane.stopShell()
+        configured[pane] = nil
         guard let split = pane.superview as? SplitView else {
             pane.removeFromSuperview()
             onEmpty?()

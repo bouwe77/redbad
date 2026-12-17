@@ -1,7 +1,7 @@
 import Foundation
 
 /// The file with layouts, which people write by hand. A mistake in it is always an error, never ignored.
-struct Config: Decodable {
+struct Config: Codable {
     var openAtStart: [String] = []
     /// The tabs of each layout.
     var layouts: [String: [LayoutPart]] = [:]
@@ -31,6 +31,15 @@ struct Config: Decodable {
         }
     }
 
+    /// Replaces the whole file. Follows a symlink, so a file kept elsewhere stays there.
+    func save() throws {
+        let target = Self.file.resolvingSymlinksInPath()
+        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        try encoder.encode(self).write(to: target, options: .atomic)
+    }
+
     private enum CodingKeys: String, CodingKey, CaseIterable { case openAtStart, layouts }
 
     init() {}
@@ -47,15 +56,27 @@ struct Config: Decodable {
 }
 
 /// A pane, or a row or column of parts. Every tab in a layout is one part.
-struct LayoutPart: Decodable, Equatable {
+struct LayoutPart: Codable, Equatable {
     var dir: String?
     var run: String?
     var row: [LayoutPart]?
     var column: [LayoutPart]?
     var size: Double?
 
-    private enum CodingKeys: String, CodingKey, CaseIterable { case dir, run, row, column, size }
+    /// For the sizes of the parts in a row or column, as they are on screen.
+    /// Returns nil for parts that have the default size, and when all parts are about the same.
+    static func sizes(_ lengths: [Double]) -> [Double?] {
+        guard let smallest = lengths.min(), smallest > 0 else { return lengths.map { _ in nil } }
+        let sizes = lengths.map { ($0 / smallest * 10).rounded() / 10 }
+        // Dragging a divider by hand is never exact.
+        if sizes.allSatisfy({ $0 <= 1.1 }) { return lengths.map { _ in nil } }
+        return sizes.map { $0 == 1 ? nil : $0 }
+    }
 
+    private enum CodingKeys: String, CodingKey, CaseIterable { case dir, run, row, column, size }
+}
+
+extension LayoutPart {
     init(from decoder: Decoder) throws {
         try decoder.rejectUnknownKeys(CodingKeys.self)
         let values = try decoder.container(keyedBy: CodingKeys.self)

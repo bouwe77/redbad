@@ -119,6 +119,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         old.forEach { $0.close() }
     }
 
+    /// Saves all tabs of the current window as a layout, with the name you choose.
+    @objc func saveLayout(_ sender: Any?) {
+        guard let current = NSApp.mainWindow, let group = tabsByWindow().first(where: { $0.contains(current) }),
+              var config = loadConfig() else { return }
+        let tabs = group.compactMap(tab)
+        let others = Set(windows.subtracting(group).compactMap(tab).map(\.name))
+        var name = tabs[0].name
+        var note = "Choose a name to save this window as a layout."
+        while true {
+            guard let chosen = askName(name, note) else { return }
+            name = chosen
+            if others.contains(name) {
+                note = "Another window is already called \(name). Choose another name."
+                continue
+            }
+            // Replacing the layout of this window itself needs no question.
+            let isOwn = tabs[0].name == name && tabs[0].layout != nil
+            if config.layouts[name] == nil || isOwn
+                || confirm("Replace the layout \(name)?", "There is already a layout with this name.", button: "Replace") { break }
+        }
+
+        let layout = tabs.map { $0.layoutPart() }
+        config.layouts[name] = layout
+        do { try config.save() } catch {
+            NSAlert(error: error).runModal()
+            return
+        }
+        for tab in tabs {
+            (tab.name, tab.layout) = (name, layout)
+            tab.keepAsSaved()
+        }
+    }
+
+    /// Returns nil when cancelled or empty.
+    private func askName(_ name: String, _ text: String) -> String? {
+        let alert = NSAlert()
+        alert.messageText = "Save Window as Layout"
+        alert.informativeText = text
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        let field = NSTextField(string: name)
+        field.frame.size.width = 260
+        alert.accessoryView = field
+        // Selected, so typing replaces it.
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        let chosen = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        return chosen.isEmpty ? nil : chosen
+    }
+
     @objc private func showConfigProblem(_ text: String) {
         if confirm("There is a mistake in your layouts", text, button: "Edit Layouts", cancel: "Close") { editLayouts(nil) }
     }
@@ -396,6 +446,7 @@ func makeMenu() -> NSMenu {
         .separator(),
     ] + (1...9).map { item("Go to Tab \($0)", #selector(AppDelegate.selectTab(_:)), "\($0)", tag: $0) })
     add("Layouts", [
+        item("Save Window as Layout…", #selector(AppDelegate.saveLayout(_:)), "s"),
         item("Reopen Layout", #selector(AppDelegate.reopenLayout(_:)), "r"),
         item("Edit Layouts", #selector(AppDelegate.editLayouts(_:)), ","),
     ])

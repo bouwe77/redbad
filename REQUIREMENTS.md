@@ -41,6 +41,11 @@ understand. It does what is listed here and nothing more.
 - The overview also lists the layouts that are not open, to open one in a new window.
 - The overview shows which windows don't belong to a layout, and which have a layout that
   changed in the file since they were opened.
+- Save the current window as a layout, with all its tabs and the sizes of its panes. Panes
+  from a layout keep the folder and command from the file. Added panes get their current
+  folder. The window takes the name you save it with.
+- Ask before replacing another layout with the same name. A name used by another open
+  window can't be chosen.
 - Reopen a layout to replace the current window with the version in the file. Asks for
   confirmation if a program is still running.
 - A mistake in the file gives a message that says what is wrong and where. Redbad never
@@ -61,6 +66,7 @@ understand. It does what is listed here and nothing more.
 | Go to tab 1 to 9 | `Cmd+1` to `Cmd+9` |
 | Close the current pane | `Cmd+W` |
 | Copy / paste | `Cmd+C` / `Cmd+V` |
+| Save this window as a layout | `Cmd+S` |
 | Reopen the layout of this window | `Cmd+R` |
 | Edit layouts | `Cmd+,` |
 | Quit | `Cmd+Q` |

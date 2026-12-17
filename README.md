@@ -25,6 +25,7 @@ A small terminal app for macOS with keyboard shortcuts to manage windows, tabs a
 | Add a pane on that side | `Cmd+Shift+arrow` |
 | Focus the pane on that side | `Cmd+arrow` |
 | Close the current pane | `Cmd+W` |
+| Save this window as a layout | `Cmd+S` |
 | Reopen the layout of this window | `Cmd+R` |
 | Edit layouts | `Cmd+,` |
 | Open a link | `Cmd+click` |
@@ -35,8 +36,9 @@ something that still has a program running.
 
 ## Layouts
 
-A layout is a window with its tabs, panes, folders and commands. Choose
-**Layouts > Edit Layouts** (`Cmd+,`) to write your own in `~/.config/redbad/config.json`:
+A layout is a window with its tabs, panes, folders and commands. To make one, arrange a
+window and press `Cmd+S`. To add commands, press `Cmd+,`, which opens
+`~/.config/redbad/config.json`:
 
 ```json
 {
@@ -65,7 +67,11 @@ The overview (`Cmd+K`) lists the layouts that are not open yet. You don't have t
 Redbad after you change the file. An open window doesn't change by itself: the overview shows
 `changed` next to it, and `Cmd+R` closes it and opens the new version.
 
-If there is a mistake in the file, Redbad tells you what is wrong.
+Saving a window again keeps the folder and command of each pane from the layout, also when
+you used `cd` in it. Panes you added get their current folder and no command. Saving
+rewrites the file, so your own line breaks and order are not kept.
+
+If there is a mistake in the file, Redbad tells you what is wrong, and doesn't save.
 
 ## Install
 
