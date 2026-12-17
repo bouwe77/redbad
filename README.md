@@ -73,6 +73,15 @@ rewrites the file, so your own line breaks and order are not kept.
 
 If there is a mistake in the file, Redbad tells you what is wrong, and doesn't save.
 
+To open a layout from Terminal or another app, use a `redbad://` link:
+
+```sh
+open "redbad://layout/website"
+```
+
+This starts Redbad if it isn't running, and opens the layout, or brings its window to the
+front if it is already open. This only works with the installed app, not with `swift run`.
+
 ## Install
 
 You need macOS 27 or newer and Apple's Command Line Tools

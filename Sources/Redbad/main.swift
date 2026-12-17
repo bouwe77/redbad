@@ -5,13 +5,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// Every tab is its own window. macOS groups them into one window with a tab bar.
     private var windows: Set<NSWindow> = []
 
+    /// A link that started Redbad. It is opened after the layouts in openAtStart, so its window ends up in front.
+    private var linkedLayout: String?
+    private var isLaunched = false
+
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let problem = openLayoutsAtStart()
+        isLaunched = true
+        if let problem = openLayoutsAtStart() { report(problem) }
+        if let linkedLayout { showLayout(linkedLayout) }
         if windows.isEmpty { newWindow(nil) }
         // Plain activate() leaves the window behind the terminal that ran `swift run`.
         NSApp.activate(ignoringOtherApps: true)
-        // After the windows: without any window, closing the message would quit the app.
-        if let problem { perform(#selector(showConfigProblem(_:)), with: problem, afterDelay: 0) }
+    }
+
+    /// For links such as redbad://layout/MONEY, from `open` in Terminal or from other apps.
+    /// macOS starts Redbad first when it isn't running.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls {
+            let name = String(url.path(percentEncoded: false).dropFirst())
+            guard url.host() == "layout", !name.isEmpty else {
+                report("Redbad can't open this link: \(url.absoluteString)\nUse redbad://layout/ and the name of a layout.")
+                continue
+            }
+            if isLaunched { showLayout(name) } else { linkedLayout = name }
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
@@ -87,22 +104,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// Shows a message when the file has a mistake.
     private func loadConfig() -> Config? {
         do { return try Config.load() } catch {
-            showConfigProblem(explain(error))
+            report(explain(error))
             return nil
         }
     }
 
     private func loadLayout(_ name: String) -> [LayoutPart]? {
         guard let config = loadConfig() else { return nil }
-        if config.layouts[name] == nil { showConfigProblem("There is no layout with the name \"\(name)\".") }
+        if config.layouts[name] == nil { report("There is no layout with the name \"\(name)\".") }
         return config.layouts[name]
+    }
+
+    /// Shows the message a moment later, when the windows are there: without any window, closing it would quit the app.
+    private func report(_ problem: String) {
+        perform(#selector(showConfigProblem(_:)), with: problem, afterDelay: 0)
     }
 
     @objc func checkLayouts(_ sender: Any?) { _ = loadConfig() }
 
     @objc func openLayout(_ sender: NSMenuItem) {
-        guard let name = sender.representedObject as? String, let layout = loadLayout(name) else { return }
-        open(layout, named: name, after: NSApp.mainWindow)
+        if let name = sender.representedObject as? String { showLayout(name) }
+    }
+
+    /// Brings the window of a layout to the front, or opens the layout if it isn't open.
+    private func showLayout(_ name: String) {
+        if let open = windows.first(where: { tab($0)?.name == name && tab($0)?.layout != nil }) {
+            let front = open.tabGroup?.selectedWindow ?? open
+            if front.isMiniaturized { front.deminiaturize(nil) }
+            front.makeKeyAndOrderFront(nil)
+        } else if let layout = loadLayout(name) {
+            open(layout, named: name, after: NSApp.mainWindow ?? windows.max { $0.windowNumber < $1.windowNumber })
+        }
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     /// Replaces the current window with the latest version of its layout.

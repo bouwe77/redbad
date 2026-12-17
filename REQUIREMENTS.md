@@ -46,6 +46,9 @@ understand. It does what is listed here and nothing more.
   folder. The window takes the name you save it with.
 - Ask before replacing another layout with the same name. A name used by another open
   window can't be chosen.
+- Open a layout with a link such as `redbad://layout/website`, from Terminal or another app.
+  This starts Redbad if needed, also with the layouts that open at start. If the layout is
+  already open, its window comes to the front.
 - Reopen a layout to replace the current window with the version in the file. Asks for
   confirmation if a program is still running.
 - A mistake in the file gives a message that says what is wrong and where. Redbad never
