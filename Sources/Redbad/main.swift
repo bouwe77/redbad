@@ -17,7 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // A question is already open.
         guard NSApp.modalWindow == nil else { return .terminateCancel }
         let running = windows.compactMap(tab).map(\.runningPrograms).reduce(0, +)
-        return confirmStopping(running, "Quit Conzo?", button: "Quit") ? .terminateNow : .terminateCancel
+        return confirmStopping(running, "Quit Redbad?", button: "Quit") ? .terminateNow : .terminateCancel
     }
 
     /// Called when a whole tab closes, but not when its last shell exits by itself.
@@ -159,7 +159,7 @@ func makeMenu() -> NSMenu {
         ("Up", arrow(NSUpArrowFunctionKey), .up), ("Down", arrow(NSDownArrowFunctionKey), .down),
     ]
 
-    add("Conzo", [item("Quit Conzo", #selector(NSApplication.terminate(_:)), "q")])
+    add("Redbad", [item("Quit Redbad", #selector(NSApplication.terminate(_:)), "q")])
     add("File", [
         item("New Window", #selector(AppDelegate.newWindow(_:)), "n"),
         item("New Tab", #selector(AppDelegate.newWindowForTab(_:)), "t"),

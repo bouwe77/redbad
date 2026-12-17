@@ -1,6 +1,6 @@
-# Conzo requirements
+# Redbad requirements
 
-Conzo is a small, open source terminal app for macOS with shortcuts that are easy to
+Redbad is a small, open source terminal app for macOS with shortcuts that are easy to
 understand. It does what is listed here and nothing more.
 
 ## Principles
@@ -60,7 +60,7 @@ understand. It does what is listed here and nothing more.
   engine.
 - The engine can be replaced without changing tabs, panes or shortcuts. Only the
   pane view knows about SwiftTerm.
-- Conzo uses the MIT license. All its dependencies are open source, apart from
+- Redbad uses the MIT license. All its dependencies are open source, apart from
   macOS itself.
 
 ## Later
