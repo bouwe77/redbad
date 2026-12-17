@@ -3,8 +3,10 @@ import SwiftTerm
 
 /// One terminal with its own shell. This is the only file that knows about SwiftTerm.
 final class PaneView: NSView, LocalProcessTerminalViewDelegate {
-    var onTitleChange: ((String) -> Void)?
+    var onTitleChange: (() -> Void)?
     var onExit: (() -> Void)?
+
+    private(set) var title = "Conzo"
 
     /// The view that should receive keyboard input.
     var focusTarget: NSView { terminal }
@@ -72,7 +74,10 @@ final class PaneView: NSView, LocalProcessTerminalViewDelegate {
 
     // MARK: LocalProcessTerminalViewDelegate
 
-    func setTerminalTitle(source: LocalProcessTerminalView, title: String) { onTitleChange?(title) }
+    func setTerminalTitle(source: LocalProcessTerminalView, title: String) {
+        self.title = title
+        onTitleChange?()
+    }
     func processTerminated(source: TerminalView, exitCode: Int32?) { onExit?() }
     func sizeChanged(source: LocalProcessTerminalView, newCols: Int, newRows: Int) {}
     func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
