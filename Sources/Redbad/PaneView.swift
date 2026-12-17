@@ -13,6 +13,7 @@ final class PaneView: NSView, LocalProcessTerminalViewDelegate {
 
     private let terminal: LocalProcessTerminalView
     private let clipboardGuard: ClipboardGuard
+    private let copiedLabel = CopiedLabel()
 
     override init(frame: NSRect) {
         terminal = LocalProcessTerminalView(frame: NSRect(origin: .zero, size: frame.size))
@@ -21,9 +22,16 @@ final class PaneView: NSView, LocalProcessTerminalViewDelegate {
         terminal.autoresizingMask = [.width, .height]
         // Lines of earlier output to keep. SwiftTerm's default is only 500.
         terminal.changeScrollback(10_000)
+        terminal.copyOnSelect = .clipboard
         terminal.processDelegate = self
         terminal.terminalDelegate = clipboardGuard
         addSubview(terminal)
+        addSubview(copiedLabel)
+        NSLayoutConstraint.activate([
+            copiedLabel.topAnchor.constraint(equalTo: topAnchor, constant: 8),
+            // Leaves room for the scroll bar.
+            copiedLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -24),
+        ])
     }
 
     @available(*, unavailable)
@@ -81,8 +89,47 @@ final class PaneView: NSView, LocalProcessTerminalViewDelegate {
         onTitleChange?()
     }
     func processTerminated(source: TerminalView, exitCode: Int32?) { onExit?() }
+    func selectionFinished(source: TerminalView) {
+        // SwiftTerm doesn't copy a selection of only white space.
+        let text = source.getSelection() ?? ""
+        if !text.allSatisfy(\.isWhitespace) { copiedLabel.flash() }
+    }
     func sizeChanged(source: LocalProcessTerminalView, newCols: Int, newRows: Int) {}
     func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
+}
+
+/// Shows for a moment that the selected text was copied. Invisible the rest of the time.
+private final class CopiedLabel: NSTextField {
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        translatesAutoresizingMaskIntoConstraints = false
+        wantsLayer = true
+        layer?.cornerRadius = 5
+        layer?.masksToBounds = true
+        stringValue = "  Copied  "
+        isEditable = false
+        isBezeled = false
+        drawsBackground = false
+        font = .systemFont(ofSize: 12, weight: .medium)
+        textColor = .white
+        alphaValue = 0
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    /// Clicks go to the terminal below.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    func flash() {
+        layer?.backgroundColor = NSColor.controlAccentColor.cgColor
+        let fade = CAKeyframeAnimation(keyPath: "opacity")
+        fade.values = [0, 1, 1, 0]
+        fade.keyTimes = [0, 0.1, 0.7, 1]
+        fade.duration = 1.2
+        // The same key replaces a flash that is still going on.
+        layer?.add(fade, forKey: "flash")
+    }
 }
 
 /// Stops programs from reading the clipboard. By default SwiftTerm answers read requests (OSC 52),
@@ -108,6 +155,7 @@ private final class ClipboardGuard: TerminalViewDelegate {
     func requestOpenLink(source: TerminalView, request: TerminalLinkRequest) {
         next.requestOpenLink(source: source, request: request)
     }
+    func selectionFinished(source: TerminalView) { next.selectionFinished(source: source) }
     func bell(source: TerminalView, style: BellStyle) { next.bell(source: source, style: style) }
     func rangeChanged(source: TerminalView, startY: Int, endY: Int) {
         next.rangeChanged(source: source, startY: startY, endY: endY)

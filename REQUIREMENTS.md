@@ -48,7 +48,8 @@ understand. It does what is listed here and nothing more.
 
 ### Terminal basics
 
-- Select, copy and paste text.
+- Select, copy and paste text. Selecting text copies it to the clipboard right
+  away, and a short "Copied" label confirms it.
 - Scroll back through earlier output, up to 10,000 lines per pane.
 - Open links with `Cmd+click`, so selecting text never opens one by accident.
 - Claude Code works well, including its colors, keyboard input and screen updates.
