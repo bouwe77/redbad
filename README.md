@@ -1,15 +1,16 @@
 # Redbad
 
-A small terminal app for macOS with windows, tabs and panes, and keyboard
-shortcuts that are easy to understand.
+<table>
+<tr>
+<td style="margin:0;padding:0">
+A small terminal app for macOS with keyboard shortcuts to manage windows, tabs and panes.
+</td>
+<td>
+<img src="App/logo.jpeg" alt="Redbad logo: a bearded king with a helmet" width="60">
+</td>
+</tr>
+</table>
 
-Two rules explain almost all of them:
-
-- **`Cmd` is for the app.** All other keys go to the program in the terminal.
-- **Arrows always mean a direction.**
-
-Every shortcut is also in the menu bar, so there is nothing to memorize. There are
-no settings, themes or plugins.
 
 ## Shortcuts
 
@@ -21,7 +22,7 @@ no settings, themes or plugins.
 | Go to tab 1 to 9 | `Cmd+1` to `Cmd+9` |
 | Add a pane on the right | `Cmd+D` |
 | Add a pane on that side | `Cmd+Shift+arrow` |
-| Move to the pane on that side | `Cmd+arrow` |
+| Focus the pane on that side | `Cmd+arrow` |
 | Close the current pane | `Cmd+W` |
 | Open a link | `Cmd+click` |
 
@@ -48,10 +49,7 @@ Use `swift run` to build and start Redbad without installing it.
 
 - `Sources/Redbad/main.swift`: windows, the menu and its shortcuts
 - `Sources/Redbad/TabView.swift`: the panes in a tab
-- `Sources/Redbad/PaneView.swift`: one terminal, and the only file that knows about
-  SwiftTerm
-
-[REQUIREMENTS.md](REQUIREMENTS.md) describes what Redbad should and should not do.
+- `Sources/Redbad/PaneView.swift`: one terminal, and the only file that knows about SwiftTerm
 
 ## Redbad?
 
