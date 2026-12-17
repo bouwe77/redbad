@@ -25,11 +25,42 @@ A small terminal app for macOS with keyboard shortcuts to manage windows, tabs a
 | Add a pane on that side | `Cmd+Shift+arrow` |
 | Focus the pane on that side | `Cmd+arrow` |
 | Close the current pane | `Cmd+W` |
+| Edit layouts | `Cmd+,` |
 | Open a link | `Cmd+click` |
 
 Every window gets a random name in West Frisian, so you can find it in the overview.
 New tabs and panes start in the folder you are in. Redbad asks before it closes
 something that still has a program running.
+
+## Layouts
+
+A layout is a window with its tabs, panes, folders and commands. Choose
+**Layouts > Edit Layouts** (`Cmd+,`) to write your own in `~/.config/redbad/config.json`:
+
+```json
+{
+  "openAtStart": ["website"],
+  "layouts": {
+    "website": [
+      { "dir": "~/dev/website", "run": "claude" },
+      {
+        "row": [
+          { "dir": "~/dev/website", "run": "npm start", "size": 2 },
+          { "column": [{ "dir": "~/dev/website" }, { "dir": "~/dev/api" }] }
+        ]
+      }
+    ]
+  }
+}
+```
+
+- `openAtStart`: the layouts that open when Redbad starts. Without it, you get one normal window.
+- Each item in a layout is a tab: a pane, a `row` or a `column`. You can nest rows and columns.
+- `dir`: the folder. Starts with `/` or `~/`. Without it, the pane starts in your home folder.
+- `run`: a command to run in the shell.
+- `size`: how much space a part gets compared to the others in its row or column. The default is 1.
+
+If there is a mistake in the file, Redbad tells you what is wrong and opens a normal window.
 
 ## Install
 
@@ -50,6 +81,7 @@ download yet.
 Use `swift run` to build and start Redbad without installing it.
 
 - `Sources/Redbad/main.swift`: windows, the menu and its shortcuts
+- `Sources/Redbad/Config.swift`: reads and checks the file with layouts
 - `Sources/Redbad/WindowNames.swift`: the words for window names, easy to change
 - `Sources/Redbad/TabView.swift`: the panes in a tab
 - `Sources/Redbad/PaneView.swift`: one terminal, and the only file that knows about SwiftTerm

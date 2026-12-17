@@ -6,9 +6,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private var windows: Set<NSWindow> = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        newWindow(nil)
+        let problem = openLayoutsAtStart()
+        if windows.isEmpty { newWindow(nil) }
         // Plain activate() leaves the window behind the terminal that ran `swift run`.
         NSApp.activate(ignoringOtherApps: true)
+        // After the windows: without any window, closing the message would quit the app.
+        if let problem { perform(#selector(showConfigProblem(_:)), with: problem, afterDelay: 0) }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
@@ -35,27 +38,85 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     /// Enter confirms, Escape cancels.
-    private func confirm(_ title: String, _ text: String, button: String) -> Bool {
+    private func confirm(_ title: String, _ text: String, button: String, cancel: String = "Cancel") -> Bool {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = text
         alert.addButton(withTitle: button)
-        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: cancel).keyEquivalent = "\u{1b}"
         return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    // MARK: Layouts
+
+    /// Returns what went wrong, if anything.
+    private func openLayoutsAtStart() -> String? {
+        let config: Config
+        do { config = try Config.load() } catch { return explain(error) }
+
+        var opened: [String: NSWindow] = [:]
+        var unknown: [String] = []
+        for name in config.openAtStart where opened[name] == nil {
+            if let layout = config.layouts[name] {
+                opened[name] = open(layout, named: name, after: windows.max { $0.windowNumber < $1.windowNumber })
+            } else {
+                unknown.append("\"\(name)\"")
+            }
+        }
+        config.openAtStart.lazy.compactMap { opened[$0] }.first?.makeKeyAndOrderFront(nil)
+        return unknown.isEmpty ? nil : "In openAtStart:\nThere is no layout with the name \(unknown.joined(separator: " or "))."
+    }
+
+    /// Opens a layout in a new window and returns its first tab.
+    private func open(_ layout: [LayoutPart], named name: String, after previous: NSWindow?) -> NSWindow {
+        let first = makeWindow(named: name)
+        place(first, after: previous)
+        var last = first
+        for (index, part) in layout.enumerated() {
+            let window = index == 0 ? first : makeWindow(named: name)
+            if index > 0 { last.addTabbedWindow(window, ordered: .above) }
+            window.makeKeyAndOrderFront(nil)
+            tab(window)?.start(part)
+            last = window
+        }
+        first.makeKeyAndOrderFront(nil)
+        return first
+    }
+
+    @objc private func showConfigProblem(_ text: String) {
+        if confirm("There is a mistake in your layouts", text, button: "Edit Layouts", cancel: "Close") { editLayouts(nil) }
+    }
+
+    /// Opens the file in the default text editor. The default app for JSON files is often a browser.
+    @objc func editLayouts(_ sender: Any?) {
+        let file = Config.file
+        do {
+            if !FileManager.default.fileExists(atPath: file.path) {
+                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Config.example.write(to: file, atomically: true, encoding: .utf8)
+            }
+            try Process.run(URL(filePath: "/usr/bin/open"), arguments: ["-t", file.path])
+        } catch {
+            NSAlert(error: error).runModal()
+        }
     }
 
     // MARK: Menu actions
 
     @objc func newWindow(_ sender: Any?) {
-        let window = makeWindow(named: randomWindowName(except: Set(windows.compactMap(tab).map(\.name))))
-        if let current = NSApp.mainWindow {
-            window.setFrame(current.frame, display: false)
-            let topLeft = NSPoint(x: current.frame.minX, y: current.frame.maxY)
-            window.setFrameTopLeftPoint(window.cascadeTopLeft(from: topLeft))
-        } else {
-            window.center()
-        }
+        // A layout that isn't open keeps its name too.
+        let layouts = (try? Config.load())?.layouts.keys.map { $0 } ?? []
+        let window = makeWindow(named: randomWindowName(except: Set(windows.compactMap(tab).map(\.name) + layouts)))
+        place(window, after: NSApp.mainWindow)
         show(window, in: NSHomeDirectory())
+    }
+
+    /// A bit lower and to the right of the previous window, with the same size.
+    private func place(_ window: NSWindow, after previous: NSWindow?) {
+        guard let previous else { return window.center() }
+        window.setFrame(previous.frame, display: false)
+        let topLeft = NSPoint(x: previous.frame.minX, y: previous.frame.maxY)
+        window.setFrameTopLeftPoint(window.cascadeTopLeft(from: topLeft))
     }
 
     /// macOS also calls this for the + button in the tab bar, and shows that button because this exists.
@@ -276,6 +337,7 @@ func makeMenu() -> NSMenu {
         item("Next Tab", #selector(AppDelegate.stepTab(_:)), right, .option, tag: 1),
         .separator(),
     ] + (1...9).map { item("Go to Tab \($0)", #selector(AppDelegate.selectTab(_:)), "\($0)", tag: $0) })
+    add("Layouts", [item("Edit Layouts", #selector(AppDelegate.editLayouts(_:)), ",")])
     return main
 }
 

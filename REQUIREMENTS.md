@@ -31,6 +31,17 @@ understand. It does what is listed here and nothing more.
 - Ask for confirmation before closing a pane, tab or window, or quitting, while a
   program is still running in it.
 
+### Layouts
+
+- A layout describes one window: its tabs, panes, folders and commands.
+- Layouts are in one file that you can edit by hand, `~/.config/redbad/config.json`. The
+  menu bar has an item to open it.
+- The file can list the layouts to open at start. Otherwise Redbad opens a normal window.
+- A window from a layout has the name of that layout.
+- A mistake in the file gives a message that says what is wrong and where. Redbad never
+  overwrites a file it can't read.
+- A pane whose folder doesn't exist starts in the home folder, without running its command.
+
 ### Shortcuts
 
 | Action | Keys |
@@ -45,6 +56,7 @@ understand. It does what is listed here and nothing more.
 | Go to tab 1 to 9 | `Cmd+1` to `Cmd+9` |
 | Close the current pane | `Cmd+W` |
 | Copy / paste | `Cmd+C` / `Cmd+V` |
+| Edit layouts | `Cmd+,` |
 | Quit | `Cmd+Q` |
 
 - Closing the last pane closes the tab. Closing the last tab closes the window.

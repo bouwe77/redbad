@@ -40,6 +40,32 @@ final class TabView: NSView {
         start(focused, in: directory)
     }
 
+    /// Starts all panes of a tab in a layout. The first one gets the focus.
+    func start(_ layout: LayoutPart) {
+        var new: [(pane: PaneView, part: LayoutPart)] = []
+        func build(_ part: LayoutPart, _ frame: NSRect) -> NSView {
+            guard let parts = part.row ?? part.column else {
+                let pane = PaneView(frame: frame)
+                new.append((pane, part))
+                return pane
+            }
+            let split = SplitView(frame: frame)
+            split.isVertical = part.row != nil
+            let total = parts.map { $0.size ?? 1 }.reduce(0, +)
+            let lengths = parts.map { CGFloat(($0.size ?? 1) / total) * (split.isVertical ? frame.width : frame.height) }
+            for (part, length) in zip(parts, lengths) {
+                let size = split.isVertical ? NSSize(width: length, height: frame.height) : NSSize(width: frame.width, height: length)
+                split.addArrangedSubview(build(part, NSRect(origin: .zero, size: size)))
+            }
+            split.setLengths(lengths)
+            return split
+        }
+        replace(focused, with: build(layout, bounds))
+        focused = new[0].pane
+        for (pane, part) in new { start(pane, in: part.dir ?? "~", run: part.run) }
+        focus(new[0].pane)
+    }
+
     func stop() {
         onEmpty = nil
         panes.forEach { $0.stopShell() }
@@ -140,12 +166,12 @@ final class TabView: NSView {
 
     // MARK: Helpers
 
-    private func start(_ pane: PaneView, in directory: String) {
+    private func start(_ pane: PaneView, in directory: String, run command: String? = nil) {
         pane.onTitleChange = { [weak self] in self?.focusChanged() }
         pane.onExit = { [weak self, weak pane] in if let pane { self?.close(pane) } }
         layoutSubtreeIfNeeded()
         focus(pane)
-        pane.startShell(in: directory)
+        pane.startShell(in: directory, run: command)
     }
 
     /// The closest pane on that side. If there are several, the one with the longest shared edge.

@@ -1,0 +1,116 @@
+import Foundation
+
+/// The file with layouts, which people write by hand. A mistake in it is always an error, never ignored.
+struct Config: Decodable {
+    var openAtStart: [String] = []
+    /// The tabs of each layout.
+    var layouts: [String: [LayoutPart]] = [:]
+
+    static let file = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".config/redbad/config.json")
+
+    /// What a new file looks like.
+    static let example = """
+        {
+          "openAtStart": [],
+          "layouts": {
+            "example": [
+              { "dir": "~", "run": "echo Hello" },
+              { "row": [{ "dir": "~", "size": 2 }, { "dir": "~" }] }
+            ]
+          }
+        }
+
+        """
+
+    /// Without a file there are no layouts.
+    static func load() throws -> Config {
+        do {
+            return try JSONDecoder().decode(Config.self, from: Data(contentsOf: file))
+        } catch CocoaError.fileReadNoSuchFile {
+            return Config()
+        }
+    }
+
+    private enum CodingKeys: String, CodingKey, CaseIterable { case openAtStart, layouts }
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        try decoder.rejectUnknownKeys(CodingKeys.self)
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        openAtStart = try values.decodeIfPresent([String].self, forKey: .openAtStart) ?? []
+        layouts = try values.decodeIfPresent([String: [LayoutPart]].self, forKey: .layouts) ?? [:]
+        if let empty = layouts.first(where: \.value.isEmpty)?.key {
+            throw mistake("The layout \"\(empty)\" needs at least one tab.", at: decoder.codingPath)
+        }
+    }
+}
+
+/// A pane, or a row or column of parts. Every tab in a layout is one part.
+struct LayoutPart: Decodable, Equatable {
+    var dir: String?
+    var run: String?
+    var row: [LayoutPart]?
+    var column: [LayoutPart]?
+    var size: Double?
+
+    private enum CodingKeys: String, CodingKey, CaseIterable { case dir, run, row, column, size }
+
+    init(from decoder: Decoder) throws {
+        try decoder.rejectUnknownKeys(CodingKeys.self)
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        dir = try values.decodeIfPresent(String.self, forKey: .dir)
+        run = try values.decodeIfPresent(String.self, forKey: .run)
+        row = try values.decodeIfPresent([LayoutPart].self, forKey: .row)
+        column = try values.decodeIfPresent([LayoutPart].self, forKey: .column)
+        size = try values.decodeIfPresent(Double.self, forKey: .size)
+
+        let path = decoder.codingPath
+        if row != nil && column != nil { throw mistake("Use \"row\" or \"column\", not both.", at: path) }
+        if let parts = row ?? column {
+            if parts.isEmpty { throw mistake("A row or column can't be empty.", at: path) }
+            if dir != nil || run != nil {
+                throw mistake("\"dir\" and \"run\" belong in a pane, not next to \"row\" or \"column\".", at: path)
+            }
+        }
+        if let dir, dir != "~", !dir.hasPrefix("~/"), !dir.hasPrefix("/") {
+            throw mistake("\"dir\" must start with / or ~/, but it is \"\(dir)\".", at: path)
+        }
+        if let size, size <= 0 { throw mistake("\"size\" must be more than 0.", at: path) }
+    }
+}
+
+/// Explains an error from `Config.load()` to the person who wrote the file.
+func explain(_ error: Error) -> String {
+    let context: DecodingError.Context
+    switch error as? DecodingError {
+    case .dataCorrupted(let found), .keyNotFound(_, let found), .typeMismatch(_, let found), .valueNotFound(_, let found):
+        context = found
+    default: return error.localizedDescription
+    }
+    // For a syntax error, the line number is only in the underlying error.
+    let syntaxError = (context.underlyingError as NSError?)?.userInfo[NSDebugDescriptionErrorKey] as? String
+    let place = context.codingPath.map { $0.intValue.map { "item \($0 + 1)" } ?? $0.stringValue }.joined(separator: " > ")
+    return (place.isEmpty ? "" : "In \(place):\n") + (syntaxError ?? context.debugDescription)
+}
+
+private func mistake(_ text: String, at path: [CodingKey]) -> DecodingError {
+    .dataCorrupted(.init(codingPath: path, debugDescription: text))
+}
+
+private struct AnyKey: CodingKey {
+    let stringValue: String
+    var intValue: Int? { nil }
+    init(stringValue: String) { self.stringValue = stringValue }
+    init?(intValue: Int) { nil }
+}
+
+private extension Decoder {
+    /// Swift ignores unknown keys, so a command after "rnu" would silently not run.
+    func rejectUnknownKeys<Key: CodingKey & CaseIterable>(_ keys: Key.Type) throws {
+        let known = keys.allCases.map(\.stringValue)
+        if let unknown = try container(keyedBy: AnyKey.self).allKeys.map(\.stringValue).first(where: { !known.contains($0) }) {
+            throw mistake("Unknown name \"\(unknown)\". Use one of: \(known.joined(separator: ", ")).", at: codingPath)
+        }
+    }
+}

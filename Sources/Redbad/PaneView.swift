@@ -37,7 +37,18 @@ final class PaneView: NSView, LocalProcessTerminalViewDelegate {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    func startShell(in directory: String) {
+    /// The command is typed into the shell, so the shell is still there when the command stops.
+    func startShell(in directory: String, run command: String? = nil) {
+        var directory = (directory as NSString).expandingTildeInPath
+        var command = command
+        var isFolder: ObjCBool = false
+        if !FileManager.default.fileExists(atPath: directory, isDirectory: &isFolder) || !isFolder.boolValue {
+            // The command could do harm in another folder.
+            let skipped = command.map { ", so this did not run: \($0)" } ?? "."
+            terminal.feed(text: "Redbad: there is no folder \(directory)\(skipped)\r\n")
+            directory = NSHomeDirectory()
+            command = nil
+        }
         let env = ProcessInfo.processInfo.environment
         let shell = env["SHELL"] ?? "/bin/zsh"
         // SwiftTerm's defaults leave these out. Without SSH_AUTH_SOCK, git over SSH can't reach the agent.
@@ -52,6 +63,23 @@ final class PaneView: NSView, LocalProcessTerminalViewDelegate {
             execName: "-" + (shell as NSString).lastPathComponent,
             currentDirectory: directory
         )
+        if let command { type(command, triesLeft: 200) }
+    }
+
+    /// Waits until the shell is ready for input. Otherwise the command shows up twice, before and after the prompt.
+    /// A shell that edits its own input line, such as zsh, turns off canonical mode when it is ready.
+    private func type(_ command: String, triesLeft: Int) {
+        guard terminal.process.running else { return }
+        var settings = termios()
+        let isReady = tcgetattr(terminal.process.childfd, &settings) == 0 && settings.c_lflag & tcflag_t(ICANON) == 0
+        // Simple shells never do that. They get the command after 10 seconds.
+        guard isReady || triesLeft == 0 else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+                self?.type(command, triesLeft: triesLeft - 1)
+            }
+            return
+        }
+        terminal.send(txt: command + "\r")
     }
 
     /// Tells the shell, and the programs in it, that their terminal is gone.
