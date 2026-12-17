@@ -1,0 +1,86 @@
+import AppKit
+import SwiftTerm
+
+/// One terminal with its own shell. This is the only file that knows about SwiftTerm.
+final class PaneView: NSView, LocalProcessTerminalViewDelegate {
+    var onTitleChange: ((String) -> Void)?
+    var onExit: (() -> Void)?
+
+    /// The view that should receive keyboard input.
+    var focusTarget: NSView { terminal }
+
+    private let terminal: LocalProcessTerminalView
+    private let clipboardGuard: ClipboardGuard
+
+    override init(frame: NSRect) {
+        terminal = LocalProcessTerminalView(frame: NSRect(origin: .zero, size: frame.size))
+        clipboardGuard = ClipboardGuard(terminal)
+        super.init(frame: frame)
+        terminal.autoresizingMask = [.width, .height]
+        terminal.processDelegate = self
+        terminal.terminalDelegate = clipboardGuard
+        addSubview(terminal)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    func startShell(in directory: String) {
+        let env = ProcessInfo.processInfo.environment
+        let shell = env["SHELL"] ?? "/bin/zsh"
+        // SwiftTerm's defaults leave these out. Without SSH_AUTH_SOCK, git over SSH can't reach the agent.
+        // PATH is left out on purpose: the login shell sets it up.
+        let extra = ["SHELL=\(shell)", "TERM_PROGRAM=Conzo"]
+            + ["SSH_AUTH_SOCK", "TMPDIR"].compactMap { key in env[key].map { "\(key)=\($0)" } }
+
+        terminal.startProcess(
+            executable: shell,
+            environment: Terminal.getEnvironmentVariables() + extra,
+            // The leading dash makes it a login shell, like in Terminal.app.
+            execName: "-" + (shell as NSString).lastPathComponent,
+            currentDirectory: directory
+        )
+    }
+
+    // MARK: LocalProcessTerminalViewDelegate
+
+    func setTerminalTitle(source: LocalProcessTerminalView, title: String) { onTitleChange?(title) }
+    func processTerminated(source: TerminalView, exitCode: Int32?) { onExit?() }
+    func sizeChanged(source: LocalProcessTerminalView, newCols: Int, newRows: Int) {}
+    func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
+}
+
+/// Stops programs from reading the clipboard. By default SwiftTerm answers read requests (OSC 52),
+/// so any text shown in the terminal, even from a remote server, could ask for a copied password.
+/// Everything else goes to SwiftTerm's own handling, including copying to the clipboard.
+private final class ClipboardGuard: TerminalViewDelegate {
+    private unowned let next: LocalProcessTerminalView
+
+    init(_ next: LocalProcessTerminalView) { self.next = next }
+
+    func clipboardRead(source: TerminalView) -> Data? { nil }
+
+    func clipboardCopy(source: TerminalView, content: Data) { next.clipboardCopy(source: source, content: content) }
+    func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {
+        next.sizeChanged(source: source, newCols: newCols, newRows: newRows)
+    }
+    func setTerminalTitle(source: TerminalView, title: String) { next.setTerminalTitle(source: source, title: title) }
+    func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {
+        next.hostCurrentDirectoryUpdate(source: source, directory: directory)
+    }
+    func send(source: TerminalView, data: ArraySlice<UInt8>) { next.send(source: source, data: data) }
+    func scrolled(source: TerminalView, position: Double) { next.scrolled(source: source, position: position) }
+    func requestOpenLink(source: TerminalView, request: TerminalLinkRequest) {
+        next.requestOpenLink(source: source, request: request)
+    }
+    func bell(source: TerminalView, style: BellStyle) { next.bell(source: source, style: style) }
+    func rangeChanged(source: TerminalView, startY: Int, endY: Int) {
+        next.rangeChanged(source: source, startY: startY, endY: endY)
+    }
+    func progressReport(source: TerminalView, report: Terminal.ProgressReport) {
+        next.progressReport(source: source, report: report)
+    }
+    func notification(source: TerminalView, title: String, body: String) {
+        next.notification(source: source, title: title, body: body)
+    }
+}
