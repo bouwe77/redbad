@@ -38,6 +38,11 @@ understand. It does what is listed here and nothing more.
   menu bar has an item to open it.
 - The file can list the layouts to open at start. Otherwise Redbad opens a normal window.
 - A window from a layout has the name of that layout.
+- The overview also lists the layouts that are not open, to open one in a new window.
+- The overview shows which windows don't belong to a layout, and which have a layout that
+  changed in the file since they were opened.
+- Reopen a layout to replace the current window with the version in the file. Asks for
+  confirmation if a program is still running.
 - A mistake in the file gives a message that says what is wrong and where. Redbad never
   overwrites a file it can't read.
 - A pane whose folder doesn't exist starts in the home folder, without running its command.
@@ -56,6 +61,7 @@ understand. It does what is listed here and nothing more.
 | Go to tab 1 to 9 | `Cmd+1` to `Cmd+9` |
 | Close the current pane | `Cmd+W` |
 | Copy / paste | `Cmd+C` / `Cmd+V` |
+| Reopen the layout of this window | `Cmd+R` |
 | Edit layouts | `Cmd+,` |
 | Quit | `Cmd+Q` |
 

@@ -16,6 +16,9 @@ final class TabView: NSView {
         didSet { updateTitle() }
     }
 
+    /// The layout this window was opened with, as it was in the file at that moment.
+    var layout: [LayoutPart]?
+
     private(set) var focused: PaneView
     private var focusObserver: NSKeyValueObservation?
 

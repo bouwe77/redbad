@@ -68,12 +68,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     /// Opens a layout in a new window and returns its first tab.
-    private func open(_ layout: [LayoutPart], named name: String, after previous: NSWindow?) -> NSWindow {
-        let first = makeWindow(named: name)
-        place(first, after: previous)
+    @discardableResult
+    private func open(_ layout: [LayoutPart], named name: String, after previous: NSWindow?, frame: NSRect? = nil) -> NSWindow {
+        let first = makeWindow(named: name, layout: layout)
+        if let frame { first.setFrame(frame, display: false) } else { place(first, after: previous) }
         var last = first
         for (index, part) in layout.enumerated() {
-            let window = index == 0 ? first : makeWindow(named: name)
+            let window = index == 0 ? first : makeWindow(named: name, layout: layout)
             if index > 0 { last.addTabbedWindow(window, ordered: .above) }
             window.makeKeyAndOrderFront(nil)
             tab(window)?.start(part)
@@ -81,6 +82,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         }
         first.makeKeyAndOrderFront(nil)
         return first
+    }
+
+    /// Shows a message when the file has a mistake.
+    private func loadConfig() -> Config? {
+        do { return try Config.load() } catch {
+            showConfigProblem(explain(error))
+            return nil
+        }
+    }
+
+    private func loadLayout(_ name: String) -> [LayoutPart]? {
+        guard let config = loadConfig() else { return nil }
+        if config.layouts[name] == nil { showConfigProblem("There is no layout with the name \"\(name)\".") }
+        return config.layouts[name]
+    }
+
+    @objc func checkLayouts(_ sender: Any?) { _ = loadConfig() }
+
+    @objc func openLayout(_ sender: NSMenuItem) {
+        guard let name = sender.representedObject as? String, let layout = loadLayout(name) else { return }
+        open(layout, named: name, after: NSApp.mainWindow)
+    }
+
+    /// Replaces the current window with the latest version of its layout.
+    @objc func reopenLayout(_ sender: Any?) {
+        guard let current = NSApp.mainWindow, let name = tab(current)?.name,
+              let old = tabsByWindow().first(where: { $0.contains(current) }),
+              let layout = loadLayout(name) else { return }
+        let running = old.compactMap(tab).map(\.runningPrograms).reduce(0, +)
+        guard confirmStopping(running, "Reopen \(name)?", button: "Reopen") else { return }
+        // Stop first, so a server has released its port before the new one starts.
+        old.compactMap(tab).forEach { $0.stop() }
+        // Close last: without any window, the app would quit.
+        open(layout, named: name, after: nil, frame: current.frame)
+        old.forEach { $0.close() }
     }
 
     @objc private func showConfigProblem(_ text: String) {
@@ -124,13 +160,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         guard let current = NSApp.mainWindow else { return newWindow(sender) }
         guard let currentTab = tab(current) else { return }
         let directory = currentTab.focused.currentDirectory
-        let window = makeWindow(named: currentTab.name)
+        let window = makeWindow(named: currentTab.name, layout: currentTab.layout)
         // Next to the current tab, also when that is not the last one.
         current.addTabbedWindow(window, ordered: .above)
         show(window, in: directory ?? NSHomeDirectory())
     }
 
-    /// Shows all windows, tabs and panes in a menu in the middle of the current window.
+    /// Shows all windows, tabs and panes, and the other layouts, in a menu in the middle of the current window.
     /// A window with one tab, or a tab with one pane, doesn't get an extra level.
     @objc func showOverview(_ sender: Any?) {
         settleNames()
@@ -145,6 +181,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         func addPanes(of tab: TabView, level: Int) {
             for pane in tab.panes { add(pane.summary, pane, level: level) }
         }
+        let config = try? Config.load()
         menu.addItem(.sectionHeader(title: "Open"))
         for windows in tabsByWindow() {
             let tabs = windows.compactMap(tab)
@@ -152,6 +189,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             let isSingle = tabs.count == 1 && front.panes.count == 1
             add(isSingle ? "\(front.name) - \(front.focused.summary)" : front.name, front.focused, level: 0)
             menu.items.last?.state = NSApp.mainWindow.map(windows.contains) == true ? .on : .off
+            if let config {
+                let saved = front.layout == nil ? nil : config.layouts[front.name]
+                let badge = saved == nil ? "not saved" : saved == front.layout ? nil : "changed"
+                menu.items.last?.badge = badge.map { NSMenuItemBadge(string: $0) }
+            }
             if isSingle { continue }
             if tabs.count == 1 {
                 addPanes(of: front, level: 1)
@@ -163,6 +205,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 add(isSplit ? "Tab \(index + 1)" : tab.focused.summary, tab.focused, level: 1)
                 if isSplit { addPanes(of: tab, level: 2) }
             }
+        }
+        if let config {
+            let open = windows.compactMap(tab).map(\.name)
+            let closed = config.layouts.keys.filter { !open.contains($0) }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            if !closed.isEmpty { menu.addItem(.sectionHeader(title: "Layouts")) }
+            for name in closed {
+                menu.addItem(withTitle: name, action: #selector(openLayout(_:)), keyEquivalent: "").representedObject = name
+            }
+        } else {
+            menu.addItem(.sectionHeader(title: "Layouts"))
+            menu.addItem(withTitle: "Layouts can't be read…", action: #selector(checkLayouts(_:)), keyEquivalent: "")
         }
         menu.addItem(.separator())
         menu.addItem(withTitle: "New Window", action: #selector(newWindow(_:)), keyEquivalent: "n")
@@ -218,6 +271,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         if menuItem.action == #selector(selectTab(_:)) {
             menuItem.isHidden = menuItem.tag > NSApp.mainWindow?.tabGroup?.windows.count ?? 1
         }
+        if menuItem.action == #selector(reopenLayout(_:)), NSApp.mainWindow.flatMap(tab)?.layout == nil { return false }
         // No shortcuts while a question is open.
         return NSApp.modalWindow == nil
     }
@@ -245,8 +299,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             NSApp.mainWindow.flatMap(groups[index].firstIndex(of:)).map { (window: index, tab: $0) }
         }.first
         let names = settledNames(groups.map { $0.map { tab($0)?.name ?? "" } }, moved: moved)
-        for (tabs, name) in zip(groups, names) {
-            for tab in tabs.compactMap(tab) where tab.name != name { tab.name = name }
+        for (windows, name) in zip(groups, names) {
+            let tabs = windows.compactMap(tab)
+            // A window with a new name doesn't belong to a layout.
+            let layout = tabs.first { $0.name == name }?.layout
+            for tab in tabs where tab.name != name { (tab.name, tab.layout) = (name, layout) }
         }
     }
 
@@ -259,7 +316,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     func windowDidBecomeMain(_ notification: Notification) { settleNamesSoon() }
     func windowDidMove(_ notification: Notification) { settleNamesSoon() }
 
-    private func makeWindow(named name: String) -> NSWindow {
+    private func makeWindow(named name: String, layout: [LayoutPart]? = nil) -> NSWindow {
         let tab = TabView(frame: NSRect(x: 0, y: 0, width: 900, height: 560))
         let window = NSWindow(
             contentRect: tab.frame,
@@ -271,6 +328,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         window.contentMinSize = NSSize(width: 300, height: 200)
         window.contentView = tab
         tab.name = name
+        tab.layout = layout
         window.delegate = self
         windows.insert(window)
 
@@ -337,7 +395,10 @@ func makeMenu() -> NSMenu {
         item("Next Tab", #selector(AppDelegate.stepTab(_:)), right, .option, tag: 1),
         .separator(),
     ] + (1...9).map { item("Go to Tab \($0)", #selector(AppDelegate.selectTab(_:)), "\($0)", tag: $0) })
-    add("Layouts", [item("Edit Layouts", #selector(AppDelegate.editLayouts(_:)), ",")])
+    add("Layouts", [
+        item("Reopen Layout", #selector(AppDelegate.reopenLayout(_:)), "r"),
+        item("Edit Layouts", #selector(AppDelegate.editLayouts(_:)), ","),
+    ])
     return main
 }
 

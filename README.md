@@ -18,13 +18,14 @@ A small terminal app for macOS with keyboard shortcuts to manage windows, tabs a
 |---|---|
 | New window | `Cmd+N` |
 | New tab | `Cmd+T` |
-| Show all windows, tabs and panes, and go to one | `Cmd+K` |
+| Show all windows, tabs, panes and layouts, and go to one | `Cmd+K` |
 | Previous / next tab | `Cmd+Option+Left` / `Cmd+Option+Right` |
 | Go to tab 1 to 9 | `Cmd+1` to `Cmd+9` |
 | Add a pane on the right | `Cmd+D` |
 | Add a pane on that side | `Cmd+Shift+arrow` |
 | Focus the pane on that side | `Cmd+arrow` |
 | Close the current pane | `Cmd+W` |
+| Reopen the layout of this window | `Cmd+R` |
 | Edit layouts | `Cmd+,` |
 | Open a link | `Cmd+click` |
 
@@ -60,7 +61,11 @@ A layout is a window with its tabs, panes, folders and commands. Choose
 - `run`: a command to run in the shell.
 - `size`: how much space a part gets compared to the others in its row or column. The default is 1.
 
-If there is a mistake in the file, Redbad tells you what is wrong and opens a normal window.
+The overview (`Cmd+K`) lists the layouts that are not open yet. You don't have to restart
+Redbad after you change the file. An open window doesn't change by itself: the overview shows
+`changed` next to it, and `Cmd+R` closes it and opens the new version.
+
+If there is a mistake in the file, Redbad tells you what is wrong.
 
 ## Install
 
