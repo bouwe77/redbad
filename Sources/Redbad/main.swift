@@ -5,7 +5,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// Every tab is its own window. macOS groups them into one window with a tab bar.
     private var windows: Set<NSWindow> = []
 
-    /// A link that started Redbad. It is opened after the layouts in openAtStart, so its window ends up in front.
+    /// A link that started Redbad. It is opened after the layouts that open at start, so its window ends up in front.
     private var linkedLayout: String?
     private var isLaunched = false
 
@@ -66,22 +66,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     // MARK: Layouts
 
-    /// Returns what went wrong, if anything.
+    /// In order of name. The first one ends up in front. Returns what went wrong, if anything.
     private func openLayoutsAtStart() -> String? {
         let config: Config
         do { config = try Config.load() } catch { return explain(error) }
-
-        var opened: [String: NSWindow] = [:]
-        var unknown: [String] = []
-        for name in config.openAtStart where opened[name] == nil {
-            if let layout = config.layouts[name] {
-                opened[name] = open(layout, named: name, after: windows.max { $0.windowNumber < $1.windowNumber })
-            } else {
-                unknown.append("\"\(name)\"")
-            }
-        }
-        config.openAtStart.lazy.compactMap { opened[$0] }.first?.makeKeyAndOrderFront(nil)
-        return unknown.isEmpty ? nil : "In openAtStart:\nThere is no layout with the name \(unknown.joined(separator: " or "))."
+        let names = config.layouts.filter(\.value.openAtStart).keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        let opened = names.map { open(config.layouts[$0]!.tabs, named: $0, after: windows.max { $0.windowNumber < $1.windowNumber }) }
+        opened.first?.makeKeyAndOrderFront(nil)
+        return nil
     }
 
     /// Opens a layout in a new window and returns its first tab.
@@ -112,7 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private func loadLayout(_ name: String) -> [LayoutPart]? {
         guard let config = loadConfig() else { return nil }
         if config.layouts[name] == nil { report("There is no layout with the name \"\(name)\".") }
-        return config.layouts[name]
+        return config.layouts[name]?.tabs
     }
 
     /// Shows the message a moment later, when the windows are there: without any window, closing it would quit the app.
@@ -174,7 +166,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         }
 
         let layout = tabs.map { $0.layoutPart() }
-        config.layouts[name] = layout
+        // openAtStart is only in the file, so it stays as it was.
+        config.layouts[name] = Layout(openAtStart: config.layouts[name]?.openAtStart ?? false, tabs: layout)
         do { try config.save() } catch {
             NSAlert(error: error).runModal()
             return
@@ -203,18 +196,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     @objc private func showConfigProblem(_ text: String) {
-        if confirm("There is a mistake in your layouts", text, button: "Edit Layouts", cancel: "Close") { editLayouts(nil) }
+        if Config.isFolderMissing {
+            if confirm("Redbad can't find your config", text, button: "Choose Config Folder…", cancel: "Close") { chooseConfigFolder(nil) }
+        } else if confirm("There is a problem with your config", text, button: "Open Settings", cancel: "Close") {
+            openSettings(nil)
+        }
     }
 
     /// Opens the file in the default text editor. The default app for JSON files is often a browser.
-    @objc func editLayouts(_ sender: Any?) {
+    @objc func openSettings(_ sender: Any?) {
         let file = Config.file
+        // Otherwise it would create the folder, perhaps where a disk should be.
+        if Config.isFolderMissing { return report(FolderMissing().errorDescription!) }
         do {
             if !FileManager.default.fileExists(atPath: file.path) {
                 try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try Config.example.write(to: file, atomically: true, encoding: .utf8)
             }
             try Process.run(URL(filePath: "/usr/bin/open"), arguments: ["-t", file.path])
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+    }
+
+    /// Uses the file in the folder you choose. Copies the current file there if it has none yet. The old file stays.
+    @objc func chooseConfigFolder(_ sender: Any?) {
+        let panel = NSOpenPanel()
+        panel.message = "Choose a folder for redbad-config.json. If it has none yet, Redbad copies your current one there."
+        panel.prompt = "Choose"
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.directoryURL = Config.isFolderMissing ? FileManager.default.homeDirectoryForCurrentUser : Config.folder
+        guard panel.runModal() == .OK, let folder = panel.url else { return }
+
+        let old = Config.file.resolvingSymlinksInPath()
+        let new = folder.appending(path: Config.file.lastPathComponent)
+        let files = FileManager.default
+        do {
+            if !files.fileExists(atPath: new.path), files.fileExists(atPath: old.path) { try files.copyItem(at: old, to: new) }
+            Config.folder = folder
         } catch {
             NSAlert(error: error).runModal()
         }
@@ -273,7 +294,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             add(isSingle ? "\(front.name) - \(front.focused.summary)" : front.name, front.focused, level: 0)
             menu.items.last?.state = NSApp.mainWindow.map(windows.contains) == true ? .on : .off
             if let config {
-                let saved = front.layout == nil ? nil : config.layouts[front.name]
+                let saved = front.layout == nil ? nil : config.layouts[front.name]?.tabs
                 let badge = saved == nil ? "not saved" : saved == front.layout ? nil : "changed"
                 menu.items.last?.badge = badge.map { NSMenuItemBadge(string: $0) }
             }
@@ -355,6 +376,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             menuItem.isHidden = menuItem.tag > NSApp.mainWindow?.tabGroup?.windows.count ?? 1
         }
         if menuItem.action == #selector(reopenLayout(_:)), NSApp.mainWindow.flatMap(tab)?.layout == nil { return false }
+        if menuItem.action == #selector(chooseConfigFolder(_:)) {
+            menuItem.subtitle = (Config.folder.path as NSString).abbreviatingWithTildeInPath
+        }
         // No shortcuts while a question is open.
         return NSApp.modalWindow == nil
     }
@@ -454,7 +478,12 @@ func makeMenu() -> NSMenu {
         ("Up", arrow(NSUpArrowFunctionKey), .up), ("Down", arrow(NSDownArrowFunctionKey), .down),
     ]
 
-    add("Redbad", [item("Quit Redbad", #selector(NSApplication.terminate(_:)), "q")])
+    add("Redbad", [
+        item("Settings…", #selector(AppDelegate.openSettings(_:)), ","),
+        item("Choose Config Folder…", #selector(AppDelegate.chooseConfigFolder(_:)), ""),
+        .separator(),
+        item("Quit Redbad", #selector(NSApplication.terminate(_:)), "q"),
+    ])
     add("File", [
         item("New Window", #selector(AppDelegate.newWindow(_:)), "n"),
         item("New Tab", #selector(AppDelegate.newWindowForTab(_:)), "t"),
@@ -481,7 +510,6 @@ func makeMenu() -> NSMenu {
     add("Layouts", [
         item("Save Window as Layout…", #selector(AppDelegate.saveLayout(_:)), "s"),
         item("Reopen Layout", #selector(AppDelegate.reopenLayout(_:)), "r"),
-        item("Edit Layouts", #selector(AppDelegate.editLayouts(_:)), ","),
     ])
     return main
 }

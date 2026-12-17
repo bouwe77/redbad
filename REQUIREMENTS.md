@@ -34,9 +34,14 @@ understand. It does what is listed here and nothing more.
 ### Layouts
 
 - A layout describes one window: its tabs, panes, folders and commands.
-- Layouts are in one file that you can edit by hand, `~/.config/redbad/config.json`. The
-  menu bar has an item to open it.
-- The file can list the layouts to open at start. Otherwise Redbad opens a normal window.
+- Layouts are in one file that you can edit by hand, `redbad-config.json`. Settings… in the
+  Redbad menu opens it.
+- The file is in `~/.config/redbad/`, unless you choose another folder from the Redbad
+  menu. Redbad copies the current file to a folder that has none yet, and leaves the old
+  file where it was. The menu shows the current folder.
+- If the chosen folder is gone, Redbad says so and lets you choose another one.
+- Each layout can be set to open at start, in order of name. Otherwise Redbad opens a normal
+  window.
 - A window from a layout has the name of that layout.
 - The overview also lists the layouts that are not open, to open one in a new window.
 - The overview shows which windows don't belong to a layout, and which have a layout that
@@ -71,7 +76,7 @@ understand. It does what is listed here and nothing more.
 | Copy / paste | `Cmd+C` / `Cmd+V` |
 | Save this window as a layout | `Cmd+S` |
 | Reopen the layout of this window | `Cmd+R` |
-| Edit layouts | `Cmd+,` |
+| Open the config file | `Cmd+,` |
 | Quit | `Cmd+Q` |
 
 - Closing the last pane closes the tab. Closing the last tab closes the window.

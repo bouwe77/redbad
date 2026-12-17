@@ -1,22 +1,36 @@
 import Foundation
 
-/// The file with layouts, which people write by hand. A mistake in it is always an error, never ignored.
+/// The file with settings and layouts, which people write by hand. A mistake in it is always an error, never ignored.
 struct Config: Codable {
-    var openAtStart: [String] = []
-    /// The tabs of each layout.
-    var layouts: [String: [LayoutPart]] = [:]
+    var layouts: [String: Layout] = [:]
 
-    static let file = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".config/redbad/config.json")
+    static let defaultFolder = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".config/redbad")
+
+    /// The folder people chose for the file. It can't be in the file itself, so macOS keeps it for Redbad.
+    static var folder: URL {
+        get { UserDefaults.standard.string(forKey: "configFolder").map { URL(filePath: $0) } ?? defaultFolder }
+        set {
+            let isDefault = newValue.standardizedFileURL == defaultFolder.standardizedFileURL
+            UserDefaults.standard.set(isDefault ? nil : newValue.path, forKey: "configFolder")
+        }
+    }
+
+    static var file: URL { folder.appending(path: "redbad-config.json") }
+
+    /// A chosen folder can be gone, for example on a disk that is not connected.
+    static var isFolderMissing: Bool { !FileManager.default.fileExists(atPath: folder.path) && folder != defaultFolder }
 
     /// What a new file looks like.
     static let example = """
         {
-          "openAtStart": [],
           "layouts": {
-            "example": [
-              { "dir": "~", "run": "echo Hello" },
-              { "row": [{ "dir": "~", "size": 2 }, { "dir": "~" }] }
-            ]
+            "example": {
+              "openAtStart": false,
+              "tabs": [
+                { "dir": "~", "run": "echo Hello" },
+                { "row": [{ "dir": "~", "size": 2 }, { "dir": "~" }] }
+              ]
+            }
           }
         }
 
@@ -24,6 +38,7 @@ struct Config: Codable {
 
     /// Without a file there are no layouts.
     static func load() throws -> Config {
+        if isFolderMissing { throw FolderMissing() }
         do {
             return try JSONDecoder().decode(Config.self, from: Data(contentsOf: file))
         } catch CocoaError.fileReadNoSuchFile {
@@ -47,18 +62,35 @@ struct Config: Codable {
         if let error = coordinationError ?? writeError { throw error }
     }
 
-    private enum CodingKeys: String, CodingKey, CaseIterable { case openAtStart, layouts }
+    private enum CodingKeys: String, CodingKey, CaseIterable { case layouts }
 
     init() {}
 
     init(from decoder: Decoder) throws {
         try decoder.rejectUnknownKeys(CodingKeys.self)
         let values = try decoder.container(keyedBy: CodingKeys.self)
-        openAtStart = try values.decodeIfPresent([String].self, forKey: .openAtStart) ?? []
-        layouts = try values.decodeIfPresent([String: [LayoutPart]].self, forKey: .layouts) ?? [:]
-        if let empty = layouts.first(where: \.value.isEmpty)?.key {
-            throw mistake("The layout \"\(empty)\" needs at least one tab.", at: decoder.codingPath)
-        }
+        layouts = try values.decodeIfPresent([String: Layout].self, forKey: .layouts) ?? [:]
+    }
+}
+
+/// One window: its tabs, and how Redbad uses it.
+struct Layout: Codable, Equatable {
+    var openAtStart = false
+    var tabs: [LayoutPart]
+
+    private enum CodingKeys: String, CodingKey, CaseIterable { case openAtStart, tabs }
+
+    init(openAtStart: Bool, tabs: [LayoutPart]) {
+        self.openAtStart = openAtStart
+        self.tabs = tabs
+    }
+
+    init(from decoder: Decoder) throws {
+        try decoder.rejectUnknownKeys(CodingKeys.self)
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        openAtStart = try values.decodeIfPresent(Bool.self, forKey: .openAtStart) ?? false
+        tabs = try values.decodeIfPresent([LayoutPart].self, forKey: .tabs) ?? []
+        if tabs.isEmpty { throw mistake("A layout needs \"tabs\" with at least one tab.", at: decoder.codingPath) }
     }
 }
 
@@ -105,6 +137,12 @@ extension LayoutPart {
             throw mistake("\"dir\" must start with / or ~/, but it is \"\(dir)\".", at: path)
         }
         if let size, size <= 0 { throw mistake("\"size\" must be more than 0.", at: path) }
+    }
+}
+
+struct FolderMissing: LocalizedError {
+    var errorDescription: String? {
+        "The folder for your config doesn't exist: \((Config.folder.path as NSString).abbreviatingWithTildeInPath)"
     }
 }
 

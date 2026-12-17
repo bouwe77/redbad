@@ -27,7 +27,7 @@ A small terminal app for macOS with keyboard shortcuts to manage windows, tabs a
 | Close the current pane | `Cmd+W` |
 | Save this window as a layout | `Cmd+S` |
 | Reopen the layout of this window | `Cmd+R` |
-| Edit layouts | `Cmd+,` |
+| Open the config file | `Cmd+,` |
 | Open a link | `Cmd+click` |
 
 Every window gets a random name in West Frisian, so you can find it in the overview.
@@ -37,28 +37,31 @@ something that still has a program running.
 ## Layouts
 
 A layout is a window with its tabs, panes, folders and commands. To make one, arrange a
-window and press `Cmd+S`. To add commands, press `Cmd+,`, which opens
-`~/.config/redbad/config.json`:
+window and press `Cmd+S`. To add commands, press `Cmd+,` (**Redbad > Settings…**), which
+opens your config file `redbad-config.json`:
 
 ```json
 {
-  "openAtStart": ["website"],
   "layouts": {
-    "website": [
-      { "dir": "~/dev/website", "run": "claude" },
-      {
-        "row": [
-          { "dir": "~/dev/website", "run": "npm start", "size": 2 },
-          { "column": [{ "dir": "~/dev/website" }, { "dir": "~/dev/api" }] }
-        ]
-      }
-    ]
+    "website": {
+      "openAtStart": true,
+      "tabs": [
+        { "dir": "~/dev/website", "run": "claude" },
+        {
+          "row": [
+            { "dir": "~/dev/website", "run": "npm start", "size": 2 },
+            { "column": [{ "dir": "~/dev/website" }, { "dir": "~/dev/api" }] }
+          ]
+        }
+      ]
+    }
   }
 }
 ```
 
-- `openAtStart`: the layouts that open when Redbad starts. Without it, you get one normal window.
-- Each item in a layout is a tab: a pane, a `row` or a `column`. You can nest rows and columns.
+- `openAtStart`: `true` opens the layout when Redbad starts. Without any, you get one
+  normal window.
+- Each item in `tabs` is a tab: a pane, a `row` or a `column`. You can nest rows and columns.
 - `dir`: the folder. Starts with `/` or `~/`. Without it, the pane starts in your home folder.
 - `run`: a command to run in the shell.
 - `size`: how much space a part gets compared to the others in its row or column. The default is 1.
@@ -67,7 +70,7 @@ The overview (`Cmd+K`) lists the layouts that are not open yet. You don't have t
 Redbad after you change the file. An open window doesn't change by itself: the overview shows
 `changed` next to it, and `Cmd+R` closes it and opens the new version.
 
-Saving a window again keeps the folder and command of each pane from the layout, also when
+Saving a window again keeps `openAtStart`, and the folder and command of each pane from the layout, also when
 you used `cd` in it. Panes you added get their current folder and no command. Saving
 rewrites the file, so your own line breaks and order are not kept.
 
@@ -81,6 +84,13 @@ open "redbad://layout/website"
 
 This starts Redbad if it isn't running, and opens the layout, or brings its window to the
 front if it is already open. This only works with the installed app, not with `swift run`.
+
+## Config file
+
+Redbad keeps `redbad-config.json` in `~/.config/redbad/`. To keep it somewhere else, such
+as in your dotfiles, choose **Redbad > Choose Config Folder…**. If that folder has no
+`redbad-config.json` yet, Redbad copies your current one there. The old file stays where it
+was.
 
 ## Install
 
