@@ -1,0 +1,73 @@
+# Conzo requirements
+
+Conzo is a small, open source terminal app for macOS with shortcuts that are easy to
+understand. It does what is listed here and nothing more.
+
+## Principles
+
+1. **`Cmd` is for the app.** All other keys go to the program in the terminal.
+2. **Arrows always mean a direction.**
+3. **Every shortcut is visible in the menu bar.** Nothing has to be memorized.
+4. **Use existing parts.** Prefer macOS features and open source components over
+   our own code.
+
+## Version 1
+
+### Windows, tabs and panes
+
+- Open multiple windows, each with one or more tabs.
+- Use the tabs built into macOS.
+- Split a tab into panes, in any direction and as often as needed.
+- Each pane runs its own shell.
+- A new tab or pane starts in the folder of the current pane.
+- Make it clear which pane has focus.
+- Resize panes by dragging the divider with the mouse.
+- When a pane closes, its neighbor takes the free space.
+- When a shell exits, its pane closes.
+- Ask for confirmation before closing a pane, tab or window, or quitting, while a
+  program is still running in it.
+
+### Shortcuts
+
+| Action | Keys |
+|---|---|
+| New window | `Cmd+N` |
+| New tab | `Cmd+T` |
+| Add a pane on that side | `Cmd+Shift+arrow` |
+| Move to the pane on that side | `Cmd+arrow` |
+| Go to tab 1 to 9 | `Cmd+1` to `Cmd+9` |
+| Close the current pane | `Cmd+W` |
+| Copy / paste | `Cmd+C` / `Cmd+V` |
+| Quit | `Cmd+Q` |
+
+- Closing the last pane closes the tab. Closing the last tab closes the window.
+- Moving towards a side without a pane does nothing.
+- Shortcuts are fixed. There is no screen or file to change them.
+
+### Terminal basics
+
+- Select, copy and paste text.
+- Scroll back through earlier output.
+- Open links by clicking them.
+- Claude Code works well, including its colors, keyboard input and screen updates.
+
+## Technical choices
+
+- macOS 27 or newer, written in Swift.
+- [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) (MIT) is the terminal
+  engine.
+- The engine can be replaced without changing tabs, panes or shortcuts. Only the
+  pane view knows about SwiftTerm.
+- Conzo uses the MIT license. All its dependencies are open source, apart from
+  macOS itself.
+
+## Later
+
+- Restore tabs, panes and their folders after a restart.
+
+## Not planned
+
+- Settings screen, themes or plugins
+- AI features
+- SSH manager
+- Special support for `vim`, `tmux` or `lazygit`
