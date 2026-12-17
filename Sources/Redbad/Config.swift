@@ -2,7 +2,12 @@ import Foundation
 
 /// The file with settings and layouts, which people write by hand. A mistake in it is always an error, never ignored.
 struct Config: Codable {
+    /// Where the schema is. Editors and agents use it to know what the file may contain.
+    var schema: String?
     var layouts: [String: Layout] = [:]
+
+    /// In the installed app. Not there with `swift run`.
+    static let schemaFile = Bundle.main.url(forResource: "redbad-config.schema", withExtension: "json")
 
     static let defaultFolder = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".config/redbad")
 
@@ -21,8 +26,10 @@ struct Config: Codable {
     static var isFolderMissing: Bool { !FileManager.default.fileExists(atPath: folder.path) && folder != defaultFolder }
 
     /// What a new file looks like.
-    static let example = """
-        {
+    static var example: String {
+        let schema = schemaFile.map { "\n  \"$schema\": \"\($0.absoluteString)\"," } ?? ""
+        return """
+        {\(schema)
           "layouts": {
             "example": {
               "openAtStart": false,
@@ -35,6 +42,7 @@ struct Config: Codable {
         }
 
         """
+    }
 
     /// Without a file there are no layouts.
     static func load() throws -> Config {
@@ -52,7 +60,9 @@ struct Config: Codable {
         try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        let data = try encoder.encode(self)
+        var config = self
+        config.schema = schema ?? Self.schemaFile?.absoluteString
+        let data = try encoder.encode(config)
         // Tells apps that have the file open, such as TextEdit, so they show the new version.
         var coordinationError: NSError?
         var writeError: Error?
@@ -62,13 +72,17 @@ struct Config: Codable {
         if let error = coordinationError ?? writeError { throw error }
     }
 
-    private enum CodingKeys: String, CodingKey, CaseIterable { case layouts }
+    private enum CodingKeys: String, CodingKey, CaseIterable {
+        case schema = "$schema"
+        case layouts
+    }
 
     init() {}
 
     init(from decoder: Decoder) throws {
         try decoder.rejectUnknownKeys(CodingKeys.self)
         let values = try decoder.container(keyedBy: CodingKeys.self)
+        schema = try values.decodeIfPresent(String.self, forKey: .schema)
         layouts = try values.decodeIfPresent([String: Layout].self, forKey: .layouts) ?? [:]
     }
 }

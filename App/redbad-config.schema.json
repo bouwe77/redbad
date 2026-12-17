@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Redbad config",
+  "description": "The config file of Redbad, a terminal app for macOS: redbad-config.json. Redbad reads it again each time it needs it, so no restart is needed. A mistake anywhere makes Redbad show an error, and unknown names are mistakes too.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "description": "Where this schema is. Redbad adds this itself.",
+      "type": "string"
+    },
+    "layouts": {
+      "description": "Windows you can open by name: from the overview (Cmd+K), with a link such as redbad://layout/NAME, or at start. The key is the name of the layout, which is also the name of its window.",
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/layout" }
+    }
+  },
+  "examples": [
+    {
+      "layouts": {
+        "website": {
+          "openAtStart": true,
+          "tabs": [
+            { "dir": "~/dev/website", "run": "claude" },
+            {
+              "row": [
+                { "dir": "~/dev/website", "run": "npm start", "size": 2 },
+                { "column": [{ "dir": "~/dev/website" }, { "dir": "~/dev/api" }] }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "layout": {
+      "description": "One window with its tabs.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tabs"],
+      "properties": {
+        "openAtStart": {
+          "description": "Open this layout when Redbad starts. Layouts open in order of name, and the first one ends up in front. If no layout opens at start, Redbad opens one normal window.",
+          "type": "boolean",
+          "default": false
+        },
+        "tabs": {
+          "description": "The tabs of the window, from left to right. Each tab is a pane, a row or a column.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/part" }
+        }
+      }
+    },
+    "part": {
+      "description": "A pane with its own shell, or a row or column of parts. Rows and columns can be nested. An empty object is a pane in the home folder.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "dir": {
+          "description": "The folder the pane starts in. Starts with / or ~/. If the folder doesn't exist, the pane starts in the home folder and its command doesn't run. Only for a pane.",
+          "type": "string",
+          "pattern": "^(~|~/.*|/.*)$"
+        },
+        "run": {
+          "description": "A command that Redbad types into the shell when the pane starts. When it stops, the shell is still there. Only for a pane.",
+          "type": "string"
+        },
+        "row": {
+          "description": "Parts next to each other, from left to right.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/part" }
+        },
+        "column": {
+          "description": "Parts above each other, from top to bottom.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/part" }
+        },
+        "size": {
+          "description": "How much space this part gets compared to the other parts in its row or column. 2 is twice as much as a part without size.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 1
+        }
+      },
+      "not": { "required": ["row", "column"] },
+      "if": { "anyOf": [{ "required": ["row"] }, { "required": ["column"] }] },
+      "then": { "properties": { "dir": false, "run": false } }
+    }
+  }
+}

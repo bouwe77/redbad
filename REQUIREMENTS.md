@@ -40,6 +40,8 @@ understand. It does what is listed here and nothing more.
   menu. Redbad copies the current file to a folder that has none yet, and leaves the old
   file where it was. The menu shows the current folder.
 - If the chosen folder is gone, Redbad says so and lets you choose another one.
+- A JSON Schema, installed with the app, describes the file for editors and AI agents.
+  Redbad adds its path to the file. Redbad itself checks the same rules in Swift.
 - Each layout can be set to open at start, in order of name. Otherwise Redbad opens a normal
   window.
 - A window from a layout has the name of that layout.

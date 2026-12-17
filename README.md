@@ -92,6 +92,16 @@ as in your dotfiles, choose **Redbad > Choose Config Folder…**. If that folder
 `redbad-config.json` yet, Redbad copies your current one there. The old file stays where it
 was.
 
+A JSON Schema describes what the file may contain. It comes with the app:
+
+```
+/Applications/Redbad.app/Contents/Resources/redbad-config.schema.json
+```
+
+Redbad adds a `"$schema"` line with this path to your config file, so editors such as VS
+Code show mistakes while you type. You can also point an AI agent to it: "I use Redbad, its
+config schema is in the file above, help me make a layout for this project."
+
 ## Install
 
 You need macOS 27 or newer and Apple's Command Line Tools
@@ -111,7 +121,9 @@ download yet.
 Use `swift run` to build and start Redbad without installing it.
 
 - `Sources/Redbad/main.swift`: windows, the menu and its shortcuts
-- `Sources/Redbad/Config.swift`: reads and checks the file with layouts
+- `Sources/Redbad/Config.swift`: reads and checks the config file
+- `App/redbad-config.schema.json`: the same rules as a JSON Schema. Change it together with
+  `Config.swift`.
 - `Sources/Redbad/WindowNames.swift`: the words for window names, easy to change
 - `Sources/Redbad/TabView.swift`: the panes in a tab
 - `Sources/Redbad/PaneView.swift`: one terminal, and the only file that knows about SwiftTerm

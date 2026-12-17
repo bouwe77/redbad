@@ -9,7 +9,7 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$(swift build -c release --show-bin-path)/Redbad" "$app/Contents/MacOS/"
 cp App/Info.plist "$app/Contents/"
-cp App/AppIcon.icns "$app/Contents/Resources/"
+cp App/AppIcon.icns App/redbad-config.schema.json "$app/Contents/Resources/"
 # "-" means: sign without a certificate. Good enough for an app built on this Mac.
 codesign --force --sign - "$app"
 
