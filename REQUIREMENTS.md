@@ -33,8 +33,10 @@ understand. It does what is listed here and nothing more.
 |---|---|
 | New window | `Cmd+N` |
 | New tab | `Cmd+T` |
+| Add a pane on the right | `Cmd+D` |
 | Add a pane on that side | `Cmd+Shift+arrow` |
 | Move to the pane on that side | `Cmd+arrow` |
+| Go to the previous / next tab | `Cmd+Option+Left` / `Cmd+Option+Right` |
 | Go to tab 1 to 9 | `Cmd+1` to `Cmd+9` |
 | Close the current pane | `Cmd+W` |
 | Copy / paste | `Cmd+C` / `Cmd+V` |

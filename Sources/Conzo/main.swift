@@ -1,7 +1,7 @@
 import AppKit
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItemValidation {
     /// Every tab is its own window. macOS groups them into one window with a tab bar.
     private var windows: Set<NSWindow> = []
 
@@ -14,21 +14,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        let busy = windows.filter(isBusy).count
-        guard busy > 0 else { return .terminateNow }
-        let text = busy == 1 ? "A program is still running. It will be stopped."
-            : "Programs are still running in \(busy) tabs. They will be stopped."
-        return confirm("Quit Conzo?", text, button: "Quit") ? .terminateNow : .terminateCancel
+        // A question is already open.
+        guard NSApp.modalWindow == nil else { return .terminateCancel }
+        let running = windows.compactMap(tab).map(\.runningPrograms).reduce(0, +)
+        return confirmStopping(running, "Quit Conzo?", button: "Quit") ? .terminateNow : .terminateCancel
     }
 
-    /// Called for Cmd+W and the close buttons, but not when the shell itself exits.
+    /// Called when a whole tab closes, but not when its last shell exits by itself.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        !isBusy(sender)
-            || confirm("Close this tab?", "A program is still running in it. It will be stopped.", button: "Close")
+        confirmStopping(tab(sender)?.runningPrograms ?? 0, "Close this tab?", button: "Close")
     }
 
-    private func isBusy(_ window: NSWindow) -> Bool {
-        (window.contentView as? PaneView)?.isRunningProgram ?? false
+    /// Doesn't ask anything when no programs are running.
+    private func confirmStopping(_ programs: Int, _ title: String, button: String) -> Bool {
+        switch programs {
+        case 0: true
+        case 1: confirm(title, "A program is still running. It will be stopped.", button: button)
+        default: confirm(title, "\(programs) programs are still running. They will be stopped.", button: button)
+        }
     }
 
     /// Enter confirms, Escape cancels.
@@ -58,7 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// macOS also calls this for the + button in the tab bar, and shows that button because this exists.
     @objc func newWindowForTab(_ sender: Any?) {
         guard let current = NSApp.mainWindow else { return newWindow(sender) }
-        let directory = (current.contentView as? PaneView)?.currentDirectory
+        let directory = tab(current)?.focused.currentDirectory
         let window = makeWindow()
         // Next to the current tab, also when that is not the last one.
         current.addTabbedWindow(window, ordered: .above)
@@ -70,65 +73,115 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         tabs[sender.tag - 1].makeKeyAndOrderFront(nil)
     }
 
+    /// The tag is -1 for the previous tab and 1 for the next. Continues at the other end.
+    /// macOS has actions for this too, but they did nothing in our tests.
+    @objc func stepTab(_ sender: NSMenuItem) {
+        guard let window = NSApp.mainWindow, let tabs = window.tabGroup?.windows,
+              let index = tabs.firstIndex(of: window) else { return }
+        tabs[(index + sender.tag + tabs.count) % tabs.count].makeKeyAndOrderFront(nil)
+    }
+
+    @objc func splitPane(_ sender: NSMenuItem) {
+        guard let direction = Direction(rawValue: sender.tag) else { return }
+        NSApp.mainWindow.flatMap(tab)?.split(direction)
+    }
+
+    @objc func moveToPane(_ sender: NSMenuItem) {
+        guard let direction = Direction(rawValue: sender.tag) else { return }
+        NSApp.mainWindow.flatMap(tab)?.moveFocus(direction)
+    }
+
+    /// Closes the current pane, or the tab if it is the only one.
+    @objc func closePane(_ sender: Any?) {
+        guard let window = NSApp.mainWindow, let tab = tab(window) else { return }
+        guard tab.panes.count > 1 else { return window.performClose(sender) }
+        let pane = tab.focused
+        if confirmStopping(pane.isRunningProgram ? 1 : 0, "Close this pane?", button: "Close") { tab.close(pane) }
+    }
+
+    /// No shortcuts while a question is open.
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool { NSApp.modalWindow == nil }
+
     // MARK: Windows
 
+    private func tab(_ window: NSWindow) -> TabView? { window.contentView as? TabView }
+
     private func makeWindow() -> NSWindow {
-        let pane = PaneView(frame: NSRect(x: 0, y: 0, width: 900, height: 560))
+        let tab = TabView(frame: NSRect(x: 0, y: 0, width: 900, height: 560))
         let window = NSWindow(
-            contentRect: pane.frame,
+            contentRect: tab.frame,
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
         window.isReleasedWhenClosed = false
-        window.title = "Conzo"
-        window.contentView = pane
+        window.contentMinSize = NSSize(width: 300, height: 200)
+        window.contentView = tab
         window.delegate = self
         windows.insert(window)
 
-        pane.onTitleChange = { [weak window] in window?.title = $0 }
-        pane.onExit = { [weak window] in window?.close() }
+        tab.onEmpty = { [weak window] in window?.close() }
         return window
     }
 
     private func show(_ window: NSWindow, in directory: String) {
-        guard let pane = window.contentView as? PaneView else { return }
         window.makeKeyAndOrderFront(nil)
-        window.makeFirstResponder(pane.focusTarget)
-        pane.startShell(in: directory)
+        tab(window)?.start(in: directory)
     }
 
     func windowWillClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow else { return }
-        (window.contentView as? PaneView)?.stopShell()
+        tab(window)?.stop()
         windows.remove(window)
     }
 }
 
 func makeMenu() -> NSMenu {
     let main = NSMenu()
-    func add(_ title: String, _ items: [(String, Selector, String)]) {
+    func add(_ title: String, _ items: [NSMenuItem]) {
         let menu = NSMenu(title: title)
-        for (index, (name, action, key)) in items.enumerated() {
-            // The tag tells selectTab(_:) which tab is meant.
-            menu.addItem(withTitle: name, action: action, keyEquivalent: key).tag = index + 1
-        }
+        menu.items = items
         let item = NSMenuItem()
         item.submenu = menu
         main.addItem(item)
     }
-    add("Conzo", [("Quit Conzo", #selector(NSApplication.terminate(_:)), "q")])
+    /// The tag tells the action which tab or direction is meant.
+    func item(_ title: String, _ action: Selector, _ key: String, _ modifiers: NSEvent.ModifierFlags = [], tag: Int = 0) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        item.keyEquivalentModifierMask = modifiers.union(.command)
+        item.tag = tag
+        return item
+    }
+    func arrow(_ key: Int) -> String { String(UnicodeScalar(key)!) }
+    let left = arrow(NSLeftArrowFunctionKey), right = arrow(NSRightArrowFunctionKey)
+    let directions: [(String, String, Direction)] = [
+        ("Left", left, .left), ("Right", right, .right),
+        ("Up", arrow(NSUpArrowFunctionKey), .up), ("Down", arrow(NSDownArrowFunctionKey), .down),
+    ]
+
+    add("Conzo", [item("Quit Conzo", #selector(NSApplication.terminate(_:)), "q")])
     add("File", [
-        ("New Window", #selector(AppDelegate.newWindow(_:)), "n"),
-        ("New Tab", #selector(AppDelegate.newWindowForTab(_:)), "t"),
-        ("Close", #selector(NSWindow.performClose(_:)), "w"),
+        item("New Window", #selector(AppDelegate.newWindow(_:)), "n"),
+        item("New Tab", #selector(AppDelegate.newWindowForTab(_:)), "t"),
+        item("Close Pane", #selector(AppDelegate.closePane(_:)), "w"),
     ])
     add("Edit", [
-        ("Copy", #selector(NSText.copy(_:)), "c"),
-        ("Paste", #selector(NSText.paste(_:)), "v"),
-        ("Select All", #selector(NSText.selectAll(_:)), "a"),
+        item("Copy", #selector(NSText.copy(_:)), "c"),
+        item("Paste", #selector(NSText.paste(_:)), "v"),
+        item("Select All", #selector(NSText.selectAll(_:)), "a"),
     ])
-    add("Tabs", (1...9).map { ("Go to Tab \($0)", #selector(AppDelegate.selectTab(_:)), "\($0)") })
+    add("Panes", [
+        item("Add Pane", #selector(AppDelegate.splitPane(_:)), "d", tag: Direction.right.rawValue),
+    ] + directions.map { name, key, direction in
+        item("Add Pane \(name)", #selector(AppDelegate.splitPane(_:)), key, .shift, tag: direction.rawValue)
+    } + [.separator()] + directions.map { name, key, direction in
+        item("Go to Pane \(name)", #selector(AppDelegate.moveToPane(_:)), key, tag: direction.rawValue)
+    })
+    add("Tabs", [
+        item("Previous Tab", #selector(AppDelegate.stepTab(_:)), left, .option, tag: -1),
+        item("Next Tab", #selector(AppDelegate.stepTab(_:)), right, .option, tag: 1),
+        .separator(),
+    ] + (1...9).map { item("Go to Tab \($0)", #selector(AppDelegate.selectTab(_:)), "\($0)", tag: $0) })
     return main
 }
 
