@@ -53,9 +53,12 @@ Use `swift run` to build and start Redbad without installing it.
 
 [REQUIREMENTS.md](REQUIREMENTS.md) describes what Redbad should and should not do.
 
-## Name
+## Redbad?
 
-Redbad was a king of the Frisians, around the year 700.
+The UX of this app is inspired by Rex. Since "rex" is Latin for "king", I named my app
+after our own medieval Frisian king,
+[Redbad](https://en.wikipedia.org/wiki/Radbod_of_Frisia), who ruled Frisia around the
+year 700.
 
 ## Thanks
 
