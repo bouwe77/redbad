@@ -37,7 +37,14 @@ struct Config: Codable {
         try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        try encoder.encode(self).write(to: target, options: .atomic)
+        let data = try encoder.encode(self)
+        // Tells apps that have the file open, such as TextEdit, so they show the new version.
+        var coordinationError: NSError?
+        var writeError: Error?
+        NSFileCoordinator().coordinate(writingItemAt: target, options: .forReplacing, error: &coordinationError) { url in
+            do { try data.write(to: url, options: .atomic) } catch { writeError = error }
+        }
+        if let error = coordinationError ?? writeError { throw error }
     }
 
     private enum CodingKeys: String, CodingKey, CaseIterable { case openAtStart, layouts }
