@@ -509,9 +509,7 @@ func makeMenu() -> NSMenu {
         item("Paste", #selector(NSText.paste(_:)), "v"),
         item("Select All", #selector(NSText.selectAll(_:)), "a"),
     ])
-    add("Panes", [
-        item("Add Pane", #selector(AppDelegate.splitPane(_:)), "d", tag: Direction.right.rawValue),
-    ] + directions.map { name, key, direction in
+    add("Panes", directions.map { name, key, direction in
         item("Add Pane \(name)", #selector(AppDelegate.splitPane(_:)), key, .shift, tag: direction.rawValue)
     } + [.separator()] + directions.map { name, key, direction in
         item("Go to Pane \(name)", #selector(AppDelegate.moveToPane(_:)), key, tag: direction.rawValue)

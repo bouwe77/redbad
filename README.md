@@ -14,7 +14,6 @@ A small terminal app for macOS with keyboard shortcuts to manage windows, tabs a
 | Show all windows, tabs, panes and layouts, and go to one | `Cmd+K` |
 | Previous / next tab | `Cmd+Option+Left` / `Cmd+Option+Right` |
 | Go to tab 1 to 9 | `Cmd+1` to `Cmd+9` |
-| Add a pane on the right | `Cmd+D` |
 | Add a pane on that side | `Cmd+Shift+arrow` |
 | Focus the pane on that side | `Cmd+arrow` |
 | Close the current pane | `Cmd+W` |
