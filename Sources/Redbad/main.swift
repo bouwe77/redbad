@@ -9,7 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private var linkedLayout: String?
     private var isLaunched = false
 
-    private lazy var companion = Companion(
+    private lazy var activity = Activity(
         tabs: { [unowned self] in tabsByWindow().map { $0.compactMap { tab($0) } } },
         go: { [unowned self] in go(to: $0) }
     )
@@ -17,7 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     func applicationDidFinishLaunching(_ notification: Notification) {
         isLaunched = true
         // First, so the terminal windows end up in front of it.
-        if Companion.wasOpen { companion.window.orderFront(nil) }
+        if Activity.wasOpen { activity.window.orderFront(nil) }
         if let problem = openLayoutsAtStart() { report(problem) }
         if let linkedLayout { showLayout(linkedLayout) }
         if windows.isEmpty { newWindow(nil) }
@@ -60,7 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         if state == .done, isLookedAt { state = .idle }
         if state == .input || state == .done, !isLookedAt, pane.claude != state { NSSound(named: "Glass")?.play() }
         pane.claude = state
-        companion.refresh()
+        activity.refresh()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
@@ -336,7 +336,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 continue
             }
             for (index, tab) in tabs.enumerated() {
-                // The same number as in Cmd+1 to Cmd+9.
+                // Counted from the left, as in the tab bar.
                 let isSplit = tab.panes.count > 1
                 add(isSplit ? "Tab \(index + 1)" : tab.focused.summary, tab.focused, level: 1)
                 if isSplit { addPanes(of: tab, level: 2) }
@@ -367,25 +367,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     private func go(to pane: PaneView) {
-        // No window means the pane closed while the menu or companion was open.
+        // No window means the pane closed while the menu or Activity window was open.
         guard let window = pane.window else { return }
         if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)
         tab(window)?.focus(pane)
     }
 
-    @objc func toggleCompanion(_ sender: Any?) { companion.toggle() }
-
-    /// In the companion, Cmd+1 and Cmd+2 switch between its views.
-    @objc func selectTab(_ sender: NSMenuItem) {
-        if NSApp.mainWindow === companion.window { return companion.show(CompanionModel.Page(rawValue: sender.tag)) }
-        guard let tabs = NSApp.mainWindow?.tabGroup?.windows, tabs.indices.contains(sender.tag - 1) else { return }
-        tabs[sender.tag - 1].makeKeyAndOrderFront(nil)
-    }
+    @objc func toggleActivity(_ sender: Any?) { activity.toggle() }
 
     /// The tag is -1 for the previous tab and 1 for the next. Continues at the other end.
     /// macOS has actions for this too, but they did nothing in our tests.
+    /// In the Activity window it switches between its views.
     @objc func stepTab(_ sender: NSMenuItem) {
+        if NSApp.mainWindow === activity.window { return activity.switchPage() }
         guard let window = NSApp.mainWindow, let tabs = window.tabGroup?.windows,
               let index = tabs.firstIndex(of: window) else { return }
         tabs[(index + sender.tag + tabs.count) % tabs.count].makeKeyAndOrderFront(nil)
@@ -404,7 +399,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// Closes the current pane, or the tab if it is the only one.
     @objc func closePane(_ sender: Any?) {
         guard let window = NSApp.mainWindow else { return }
-        // The companion.
+        // The Activity window.
         guard let tab = tab(window) else { return window.performClose(sender) }
         guard tab.panes.count > 1 else { return window.performClose(sender) }
         let pane = tab.focused
@@ -427,11 +422,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     /// macOS calls this before it shows a menu or looks for a shortcut.
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        // Only list the tabs that exist.
-        if menuItem.action == #selector(selectTab(_:)) {
-            let count = NSApp.mainWindow === companion.window ? 2 : NSApp.mainWindow?.tabGroup?.windows.count ?? 1
-            menuItem.isHidden = menuItem.tag > count
-        }
         if menuItem.action == #selector(reopenLayout(_:)), NSApp.mainWindow.flatMap(tab)?.layout == nil { return false }
         if menuItem.action == #selector(chooseConfigFolder(_:)) {
             menuItem.subtitle = (Config.folder.path as NSString).abbreviatingWithTildeInPath
@@ -547,7 +537,7 @@ func makeMenu() -> NSMenu {
         item("New Window", #selector(AppDelegate.newWindow(_:)), "n"),
         item("New Tab", #selector(AppDelegate.newWindowForTab(_:)), "t"),
         item("Overview…", #selector(AppDelegate.showOverview(_:)), "k"),
-        item("Companion", #selector(AppDelegate.toggleCompanion(_:)), "k", .shift),
+        item("Activity", #selector(AppDelegate.toggleActivity(_:)), "k", .shift),
         item("Close Pane", #selector(AppDelegate.closePane(_:)), "w"),
         item("Close Window", #selector(AppDelegate.closeWindow(_:)), "w", .shift),
     ])
@@ -564,8 +554,7 @@ func makeMenu() -> NSMenu {
     add("Tabs", [
         item("Previous Tab", #selector(AppDelegate.stepTab(_:)), left, .option, tag: -1),
         item("Next Tab", #selector(AppDelegate.stepTab(_:)), right, .option, tag: 1),
-        .separator(),
-    ] + (1...9).map { item("Go to Tab \($0)", #selector(AppDelegate.selectTab(_:)), "\($0)", tag: $0) })
+    ])
     add("Layouts", [
         item("Save Window as Layout…", #selector(AppDelegate.saveLayout(_:)), "s"),
         item("Reopen Layout", #selector(AppDelegate.reopenLayout(_:)), "r"),

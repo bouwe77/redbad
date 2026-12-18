@@ -17,9 +17,8 @@ The terminal itself, the text, colors and keyboard input, is
 | New window | `Cmd+N` |
 | New tab | `Cmd+T` |
 | Show all windows, tabs, panes and layouts, and go to one | `Cmd+K` |
-| Show or hide the companion | `Cmd+Shift+K` |
+| Show or hide the Activity window | `Cmd+Shift+K` |
 | Previous / next tab | `Cmd+Option+Left` / `Cmd+Option+Right` |
-| Go to tab 1 to 9 | `Cmd+1` to `Cmd+9` |
 | Add a pane on that side | `Cmd+Shift+arrow` |
 | Focus the pane on that side | `Cmd+arrow` |
 | Close the current pane | `Cmd+W` |
@@ -78,12 +77,13 @@ open "redbad://layout/website"
 This starts Redbad if it isn't running, and opens the layout, or brings its window to the
 front if it is already open. This only works with the installed app, not when debugging with `swift run`.
 
-## Companion
+## Activity
 
-The companion is a window next to your terminal windows. `Cmd+Shift+K` shows it, or hides it
+The Activity window sits next to your terminal windows. `Cmd+Shift+K` shows it, or hides it
 when it is in front. Move it wherever you like: Redbad remembers where it was, and opens it
 again at start if it was open when you quit. Use the arrow keys and Enter, or click, to go to
-a pane. `Cmd+1` and `Cmd+2` switch between its two views:
+a pane, or press `Cmd+1` to `Cmd+9` for the first nine rows: hold `Cmd` to see their numbers.
+`Cmd+Option+Left` and `Cmd+Option+Right` switch between its two views:
 
 - **Claude**: every pane where Claude Code runs, and what it does: *working*, *needs input* or
   *done*, and for how long. Panes that need you come first, with a sound when they change.

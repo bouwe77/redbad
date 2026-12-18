@@ -19,15 +19,18 @@ enum ClaudeState: String {
 /// A window next to the terminal windows that shows what goes on in their panes:
 /// Claude sessions, and the programs that are running.
 @MainActor
-final class Companion: NSObject, NSWindowDelegate {
+final class Activity: NSObject, NSWindowDelegate {
     let window: NSWindow
-    private let model = CompanionModel()
+    private let model = ActivityModel()
     /// The tabs of every terminal window, in the order they are shown.
     private let tabs: @MainActor () -> [[TabView]]
+    private let go: @MainActor (PaneView) -> Void
     private var timer: Timer?
+    private var keyMonitor: Any?
 
     init(tabs: @escaping @MainActor () -> [[TabView]], go: @escaping @MainActor (PaneView) -> Void) {
         self.tabs = tabs
+        self.go = go
         window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 360, height: 460),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -35,19 +38,52 @@ final class Companion: NSObject, NSWindowDelegate {
             defer: false
         )
         super.init()
-        window.title = "Redbad Companion"
+        window.title = "Activity"
         window.isReleasedWhenClosed = false
         // Never part of a terminal window.
         window.tabbingMode = .disallowed
         window.contentMinSize = NSSize(width: 260, height: 200)
-        window.contentView = NSHostingView(rootView: CompanionView(model: model, go: go))
+        window.contentView = NSHostingView(rootView: ActivityView(model: model, go: go))
         window.delegate = self
-        // Restores the place and size it had before, if any.
+        // Restores the place and size it had before, if any. Saved under its old name, Companion.
         window.center()
         window.setFrameAutosaveName("Companion")
+        // Sees the keys before the menu and SwiftUI do.
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
+            let isHandled = MainActor.assumeIsolated { self?.handle(event) == true }
+            return isHandled ? nil : event
+        }
     }
 
-    /// Whether it was open when Redbad quit.
+    /// Cmd+1 to Cmd+9 go to the first nine rows. Holding Cmd shows their numbers.
+    private func handle(_ event: NSEvent) -> Bool {
+        guard event.window === window else { return false }
+        let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if event.type == .flagsChanged {
+            model.showsNumbers = modifiers == .command
+            return false
+        }
+        guard modifiers == .command, let digit = event.charactersIgnoringModifiers.flatMap(Int.init), (1...9).contains(digit) else {
+            return false
+        }
+        let rows = model.rows
+        if rows.indices.contains(digit - 1) {
+            model.selected = rows[digit - 1].id
+            go(rows[digit - 1].pane)
+        }
+        return true
+    }
+
+    func switchPage() {
+        model.page = model.page == .claude ? .running : .claude
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        // The window doesn't hear Cmd being let go when it is not in front.
+        model.showsNumbers = false
+    }
+
+    /// Whether it was open when Redbad quit. Saved under its old name, Companion.
     static var wasOpen: Bool {
         get { UserDefaults.standard.bool(forKey: "companionOpen") }
         set { UserDefaults.standard.set(newValue, forKey: "companionOpen") }
@@ -58,7 +94,7 @@ final class Companion: NSObject, NSWindowDelegate {
         if window.isKeyWindow { window.performClose(nil) } else { show() }
     }
 
-    func show(_ page: CompanionModel.Page? = nil) {
+    func show(_ page: ActivityModel.Page? = nil) {
         if let page { model.page = page }
         refresh()
         // macOS sends no event when a program starts or stops in a pane, so look again and again.
@@ -78,19 +114,19 @@ final class Companion: NSObject, NSWindowDelegate {
     }
 
     func refresh() {
-        var claude: [CompanionRow] = []
-        var running: [CompanionRow] = []
+        var claude: [ActivityRow] = []
+        var running: [ActivityRow] = []
         for windowTabs in tabs() {
             for (index, tab) in windowTabs.enumerated() {
-                // The same number as in Cmd+1 to Cmd+9.
+                // Counted from the left, as in the tab bar.
                 let location = windowTabs.count > 1 ? "\(tab.name) › Tab \(index + 1)" : tab.name
                 for pane in tab.panes {
                     // Claude stopped without its SessionEnd hook, for example when it crashed.
                     if pane.claude != nil, !pane.isRunningProgram { pane.claude = nil }
                     if let state = pane.claude {
-                        claude.append(CompanionRow(pane: pane, title: pane.title, detail: "\(location) · \(pane.folder ?? "")", state: state, since: pane.claudeSince))
+                        claude.append(ActivityRow(pane: pane, title: pane.title, detail: "\(location) · \(pane.folder ?? "")", state: state, since: pane.claudeSince))
                     } else if pane.isRunningProgram {
-                        running.append(CompanionRow(pane: pane, title: pane.program ?? pane.title, detail: "\(location) · \(pane.folder ?? "")", ports: pane.listeningPorts))
+                        running.append(ActivityRow(pane: pane, title: pane.program ?? pane.title, detail: "\(location) · \(pane.folder ?? "")", ports: pane.listeningPorts))
                     }
                 }
             }
@@ -102,20 +138,22 @@ final class Companion: NSObject, NSWindowDelegate {
 }
 
 @MainActor @Observable
-final class CompanionModel {
+final class ActivityModel {
     enum Page: Int { case claude = 1, running }
 
     var page = Page.claude
-    var claude: [CompanionRow] = []
-    var running: [CompanionRow] = []
+    var claude: [ActivityRow] = []
+    var running: [ActivityRow] = []
     var selected: ObjectIdentifier?
+    /// While Cmd is held down: shows which row Cmd+1 to Cmd+9 go to.
+    var showsNumbers = false
     /// Goes up each time the window is shown, so the list gets the keyboard focus again.
     var focusRequests = 0
 
-    var rows: [CompanionRow] { page == .claude ? claude : running }
+    var rows: [ActivityRow] { page == .claude ? claude : running }
 }
 
-struct CompanionRow: Identifiable {
+struct ActivityRow: Identifiable {
     let pane: PaneView
     let title: String
     let detail: String
@@ -126,16 +164,16 @@ struct CompanionRow: Identifiable {
     var id: ObjectIdentifier { ObjectIdentifier(pane) }
 }
 
-private struct CompanionView: View {
-    @Bindable var model: CompanionModel
+private struct ActivityView: View {
+    @Bindable var model: ActivityModel
     let go: @MainActor (PaneView) -> Void
     @FocusState private var hasFocus: Bool
 
     var body: some View {
         VStack(spacing: 0) {
             Picker("View", selection: $model.page) {
-                Text("Claude").tag(CompanionModel.Page.claude)
-                Text("Running").tag(CompanionModel.Page.running)
+                Text("Claude").tag(ActivityModel.Page.claude)
+                Text("Running").tag(ActivityModel.Page.running)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -153,8 +191,9 @@ private struct CompanionView: View {
                 ScrollViewReader { scroller in
                     ScrollView {
                         LazyVStack(spacing: 2) {
-                            ForEach(model.rows) { row in
-                                RowView(row: row, isSelected: row.id == model.selected)
+                            ForEach(Array(model.rows.enumerated()), id: \.element.id) { index, row in
+                                RowView(row: row, isSelected: row.id == model.selected,
+                                        number: model.showsNumbers && index < 9 ? index + 1 : nil)
                                     .id(row.id)
                                     .onTapGesture {
                                         model.selected = row.id
@@ -193,12 +232,23 @@ private struct CompanionView: View {
 }
 
 private struct RowView: View {
-    let row: CompanionRow
+    let row: ActivityRow
     let isSelected: Bool
+    let number: Int?
 
     var body: some View {
         HStack(spacing: 10) {
-            indicator.frame(width: 14)
+            Group {
+                if let number {
+                    Text("\(number)")
+                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                        .frame(width: 18, height: 18)
+                        .background(RoundedRectangle(cornerRadius: 4).stroke(.secondary))
+                } else {
+                    indicator
+                }
+            }
+            .frame(width: 18)
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.title)
                     .font(.system(size: 13, weight: needsAction ? .semibold : .regular))
