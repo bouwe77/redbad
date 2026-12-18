@@ -2,7 +2,12 @@
 
 <img src="App/icon.png" alt="Redbad logo: a bearded king with a helmet, in white on red" width="60" align="right">
 
-A small terminal app for macOS with keyboard shortcuts to manage windows, tabs and panes.
+Redbad is a small terminal app for macOS that is all about organizing your terminals. You
+arrange windows, tabs and panes with the keyboard, see all of them in one overview, and save
+a window as a layout to open it again later, also from other apps.
+
+The terminal itself, the text, colors and keyboard input, is
+[SwiftTerm](https://github.com/migueldeicaza/SwiftTerm). Redbad doesn't change it.
 
 
 ## Shortcuts
