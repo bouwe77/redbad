@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "Redbad",
-    platforms: [.macOS("27.0")],
+    platforms: [.macOS("14.4")],
     dependencies: [
         .package(url: "https://github.com/migueldeicaza/SwiftTerm", from: "1.99.6")
     ],

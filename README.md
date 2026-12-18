@@ -23,7 +23,6 @@ A small terminal app for macOS with keyboard shortcuts to manage windows, tabs a
 | Open the config file | `Cmd+,` |
 | Open a link | `Cmd+click` |
 
-Every window gets a random name in West Frisian, so you can find it in the overview.
 New tabs and panes start in the folder you are in. Redbad asks before it closes
 something that still has a program running.
 
@@ -52,8 +51,7 @@ opens your config file `redbad-config.json`:
 }
 ```
 
-- `openAtStart`: `true` opens the layout when Redbad starts. Without any, you get one
-  normal window.
+- `openAtStart`: `true` opens the layout when Redbad starts. 
 - Each item in `tabs` is a tab: a pane, a `row` or a `column`. You can nest rows and columns.
 - `dir`: the folder. Starts with `/` or `~/`. Without it, the pane starts in your home folder.
 - `run`: a command to run in the shell.
@@ -63,11 +61,7 @@ The overview (`Cmd+K`) lists the layouts that are not open yet. You don't have t
 Redbad after you change the file. An open window doesn't change by itself: the overview shows
 `changed` next to it, and `Cmd+R` closes it and opens the new version.
 
-Saving a window again keeps `openAtStart`, and the folder and command of each pane from the layout, also when
-you used `cd` in it. Panes you added get their current folder and no command. Saving
-rewrites the file, so your own line breaks and order are not kept.
-
-If there is a mistake in the file, Redbad tells you what is wrong, and doesn't save.
+With `Cmd+S` you can (re)save a window as layout at any time, and if there is a mistake in the file, Redbad tells you what is wrong, and doesn't save.
 
 To open a layout from Terminal or another app, use a `redbad://` link:
 
@@ -76,7 +70,7 @@ open "redbad://layout/website"
 ```
 
 This starts Redbad if it isn't running, and opens the layout, or brings its window to the
-front if it is already open. Capitals don't matter in a link. This only works with the installed app, not with `swift run`.
+front if it is already open. This only works with the installed app, not when debugging with `swift run`.
 
 ## Config file
 
@@ -92,13 +86,13 @@ A JSON Schema describes what the file may contain. It comes with the app:
 ```
 
 Redbad adds a `"$schema"` line with this path to your config file, so editors such as VS
-Code show mistakes while you type. You can also point an AI agent to it: "I use Redbad, its
-config schema is in the file above, help me make a layout for this project."
+Code show mistakes while you type. You can also point an AI agent to it: "I've installed the app Redbad, which consists of a JSON Schema for the config, help me make a layout for this project."
 
 ## Install
 
-You need macOS 27 or newer and Apple's Command Line Tools
-(`xcode-select --install`). Xcode is not needed.
+You need macOS 14.4 or newer and Apple's Command Line Tools
+(`xcode-select --install`). Xcode is not needed. Redbad is only tested on macOS 27, so on
+older versions you may run into problems.
 
 ```sh
 git clone https://github.com/bouwe77/redbad.git
@@ -112,14 +106,6 @@ download yet.
 ## Development
 
 Use `swift run` to build and start Redbad without installing it.
-
-- `Sources/Redbad/main.swift`: windows, the menu and its shortcuts
-- `Sources/Redbad/Config.swift`: reads and checks the config file
-- `App/redbad-config.schema.json`: the same rules as a JSON Schema. Change it together with
-  `Config.swift`.
-- `Sources/Redbad/WindowNames.swift`: the words for window names, easy to change
-- `Sources/Redbad/TabView.swift`: the panes in a tab
-- `Sources/Redbad/PaneView.swift`: one terminal, and the only file that knows about SwiftTerm
 
 ## Redbad?
 
