@@ -1,5 +1,10 @@
 import AppKit
 
+extension NSColor {
+    /// The color of Redbad: the red of the pond-lily leaves on the Frisian flag. Also in App/make-icon.swift.
+    static let redbad = NSColor(srgbRed: 0.84, green: 0.11, blue: 0.14, alpha: 1)
+}
+
 enum Direction: Int {
     case left = 1, right, up, down
 
@@ -166,10 +171,19 @@ final class TabView: NSView {
 
     // MARK: Focus
 
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        NotificationCenter.default.removeObserver(self)
+    }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         focusObserver = window?.observe(\.firstResponder) { [weak self] _, _ in
             MainActor.assumeIsolated { self?.focusChanged() }
+        }
+        // The focus line only shows in the window that gets the keys.
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(focusChanged), name: name, object: window)
         }
     }
 
@@ -179,11 +193,16 @@ final class TabView: NSView {
         focusChanged()
     }
 
-    private func focusChanged() {
+    @objc private func focusChanged() {
         if let view = window?.firstResponder as? NSView, let pane = panes.first(where: view.isDescendant(of:)) {
             focused = pane
         }
-        for pane in panes { pane.alphaValue = pane === focused ? 1 : 0.5 }
+        // With one pane it is clear which one has focus.
+        let showsLine = panes.count > 1 && window?.isKeyWindow == true
+        for pane in panes {
+            pane.alphaValue = pane === focused ? 1 : 0.5
+            pane.layer?.borderWidth = showsLine && pane === focused ? 1 : 0
+        }
         updateTitle()
     }
 

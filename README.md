@@ -6,7 +6,7 @@
 A small terminal app for macOS with keyboard shortcuts to manage windows, tabs and panes.
 </td>
 <td>
-<img src="App/logo.jpeg" alt="Redbad logo: a bearded king with a helmet" width="60">
+<img src="App/icon.png" alt="Redbad logo: a bearded king with a helmet, in white on red" width="60">
 </td>
 </tr>
 </table>

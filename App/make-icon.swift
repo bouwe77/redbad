@@ -1,14 +1,30 @@
-// Makes App/AppIcon.icns from App/logo.jpeg. Run it again after changing the logo: swift App/make-icon.swift
+// Makes App/AppIcon.icns, and App/icon.png for the README, from App/logo.jpeg.
+// Run it again after changing the logo: swift App/make-icon.swift
 import AppKit
 
+import CoreImage
+
 let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-let logo = NSImage(contentsOf: folder.appendingPathComponent("logo.jpeg"))!
+/// The same red as NSColor.redbad in the app.
+let red = NSColor(srgbRed: 0.84, green: 0.11, blue: 0.14, alpha: 1)
+
+/// The dark lines of logo.jpeg in white, on a transparent background.
+let logo: NSImage = {
+    let photo = CIImage(contentsOf: folder.appendingPathComponent("logo.jpeg"))!
+    let mask = photo.applyingFilter("CIColorInvert").applyingFilter("CIMaskToAlpha")
+    let lines = CIImage(color: .white).cropped(to: photo.extent).applyingFilter(
+        "CIBlendWithAlphaMask", parameters: [kCIInputBackgroundImageKey: CIImage.empty(), kCIInputMaskImageKey: mask]
+    )
+    let image = NSImage(size: photo.extent.size)
+    image.addRepresentation(NSCIImageRep(ciImage: lines))
+    return image
+}()
 
 /// Everything is drawn on a 1024 x 1024 canvas, and scaled to the needed size.
 func draw() {
     // The standard macOS shape: 824 wide, with room around it.
     let tile = NSBezierPath(roundedRect: NSRect(x: 100, y: 100, width: 824, height: 824), xRadius: 186, yRadius: 186)
-    NSColor.white.setFill()
+    red.setFill()
     tile.fill()
     tile.addClip()
     // Bigger than the tile, because the logo has a wide white border of its own.
@@ -32,7 +48,9 @@ for points in [128, 256, 512] {
         draw()
         NSGraphicsContext.current!.flushGraphics()
         let name = "icon_\(points)x\(points)\(scale == 2 ? "@2x" : "").png"
-        try image.representation(using: .png, properties: [:])!.write(to: iconset.appendingPathComponent(name))
+        let png = image.representation(using: .png, properties: [:])!
+        try png.write(to: iconset.appendingPathComponent(name))
+        if pixels == 512 && scale == 2 { try png.write(to: folder.appendingPathComponent("icon.png")) }
     }
 }
 

@@ -24,7 +24,10 @@ understand. It does what is listed here and nothing more.
 - Split a tab into panes, in any direction and as often as needed.
 - Each pane runs its own shell.
 - A new tab or pane starts in the folder of the current pane.
-- Make it clear which pane has focus.
+- Make it clear which pane has focus: other panes are darker, and with more than one pane
+  the focused pane has a red line around it, in the window that gets the keys.
+- Use one color of its own, the red of the pond-lily leaves on the Frisian flag: in the
+  icon, the focus line and the Copied label. Leave everything that macOS draws as it is.
 - Resize panes by dragging the divider with the mouse.
 - When a pane closes, its neighbor takes the free space.
 - When a shell exits, its pane closes.

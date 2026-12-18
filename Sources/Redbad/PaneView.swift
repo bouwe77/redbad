@@ -16,9 +16,15 @@ final class PaneView: NSView, LocalProcessTerminalViewDelegate {
     private let copiedLabel = CopiedLabel()
 
     override init(frame: NSRect) {
-        terminal = LocalProcessTerminalView(frame: NSRect(origin: .zero, size: frame.size))
+        // A bit of space around the text, so it never touches the focus line.
+        terminal = LocalProcessTerminalView(frame: NSRect(origin: .zero, size: frame.size).insetBy(dx: 4, dy: 4))
         clipboardGuard = ClipboardGuard(terminal)
         super.init(frame: frame)
+        // For the focus line, which TabView turns on and off.
+        wantsLayer = true
+        layer?.borderColor = NSColor.redbad.cgColor
+        // Small enough to stay clear of the text, which starts 4 points in.
+        layer?.cornerRadius = 6
         terminal.autoresizingMask = [.width, .height]
         // Lines of earlier output to keep. SwiftTerm's default is only 500.
         terminal.changeScrollback(10_000)
@@ -186,7 +192,7 @@ private final class CopiedLabel: NSTextField {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     func flash() {
-        layer?.backgroundColor = NSColor.controlAccentColor.cgColor
+        layer?.backgroundColor = NSColor.redbad.cgColor
         let fade = CAKeyframeAnimation(keyPath: "opacity")
         fade.values = [0, 1, 1, 0]
         fade.keyTimes = [0, 0.1, 0.7, 1]
