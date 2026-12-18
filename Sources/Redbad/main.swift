@@ -22,10 +22,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// macOS starts Redbad first when it isn't running.
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
-            let name = String(url.path(percentEncoded: false).dropFirst())
-            guard url.host() == "layout", !name.isEmpty else {
+            var name = String(url.path(percentEncoded: false).dropFirst())
+            guard url.host()?.lowercased() == "layout", !name.isEmpty else {
                 report("Redbad can't open this link: \(url.absoluteString)\nUse redbad://layout/ and the name of a layout.")
                 continue
+            }
+            // Links are often typed by hand, so capitals don't matter. An exact match wins.
+            let names = (try? Config.load())?.layouts.keys.map { $0 } ?? []
+            if !names.contains(name), let match = names.first(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) {
+                name = match
             }
             if isLaunched { showLayout(name) } else { linkedLayout = name }
         }

@@ -76,7 +76,7 @@ open "redbad://layout/website"
 ```
 
 This starts Redbad if it isn't running, and opens the layout, or brings its window to the
-front if it is already open. This only works with the installed app, not with `swift run`.
+front if it is already open. Capitals don't matter in a link. This only works with the installed app, not with `swift run`.
 
 ## Config file
 
