@@ -17,6 +17,7 @@ The terminal itself, the text, colors and keyboard input, is
 | New window | `Cmd+N` |
 | New tab | `Cmd+T` |
 | Show all windows, tabs, panes and layouts, and go to one | `Cmd+K` |
+| Show or hide the companion | `Cmd+Shift+K` |
 | Previous / next tab | `Cmd+Option+Left` / `Cmd+Option+Right` |
 | Go to tab 1 to 9 | `Cmd+1` to `Cmd+9` |
 | Add a pane on that side | `Cmd+Shift+arrow` |
@@ -76,6 +77,36 @@ open "redbad://layout/website"
 
 This starts Redbad if it isn't running, and opens the layout, or brings its window to the
 front if it is already open. This only works with the installed app, not when debugging with `swift run`.
+
+## Companion
+
+The companion is a window next to your terminal windows. `Cmd+Shift+K` shows it, or hides it
+when it is in front. Move it wherever you like: Redbad remembers where it was, and opens it
+again at start if it was open when you quit. Use the arrow keys and Enter, or click, to go to
+a pane. `Cmd+1` and `Cmd+2` switch between its two views:
+
+- **Claude**: every pane where Claude Code runs, and what it does: *working*, *needs input* or
+  *done*. Panes that need you come first, with a sound when they change. *Done* stays until you
+  have visited the pane.
+- **Running**: every pane where a program runs, such as a dev server, in all windows and tabs.
+
+Claude Code tells Redbad what it does through hooks. Add these to `~/.claude/settings.json`.
+They do nothing in other terminal apps.
+
+```json
+{
+  "hooks": {
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "[ -z \"$REDBAD_PANE\" ] || open -g \"redbad://claude?pane=$REDBAD_PANE&state=working\"" }] }],
+    "PostToolUse": [{ "hooks": [{ "type": "command", "command": "[ -z \"$REDBAD_PANE\" ] || open -g \"redbad://claude?pane=$REDBAD_PANE&state=working\"" }] }],
+    "PreToolUse": [{ "matcher": "AskUserQuestion", "hooks": [{ "type": "command", "command": "[ -z \"$REDBAD_PANE\" ] || open -g \"redbad://claude?pane=$REDBAD_PANE&state=input\"" }] }],
+    "Notification": [{ "matcher": "permission_prompt|elicitation_dialog", "hooks": [{ "type": "command", "command": "[ -z \"$REDBAD_PANE\" ] || open -g \"redbad://claude?pane=$REDBAD_PANE&state=input\"" }] }],
+    "Stop": [{ "hooks": [{ "type": "command", "command": "[ -z \"$REDBAD_PANE\" ] || open -g \"redbad://claude?pane=$REDBAD_PANE&state=done\"" }] }],
+    "SessionEnd": [{ "hooks": [{ "type": "command", "command": "[ -z \"$REDBAD_PANE\" ] || open -g \"redbad://claude?pane=$REDBAD_PANE&state=end\"" }] }]
+  }
+}
+```
+
+A Claude session that was already running shows up after its next prompt.
 
 ## Config file
 

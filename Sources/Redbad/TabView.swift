@@ -197,6 +197,8 @@ final class TabView: NSView {
         if let view = window?.firstResponder as? NSView, let pane = panes.first(where: view.isDescendant(of:)) {
             focused = pane
         }
+        // You have seen that Claude is done.
+        if isLookedAt(focused), focused.claude == .done { focused.claude = .idle }
         // With one pane it is clear which one has focus.
         let showsLine = panes.count > 1 && window?.isKeyWindow == true
         for pane in panes {
@@ -204,6 +206,11 @@ final class TabView: NSView {
             pane.layer?.borderWidth = showsLine && pane === focused ? 1 : 0
         }
         updateTitle()
+    }
+
+    /// True when the pane has the keyboard and Redbad is the app in front.
+    func isLookedAt(_ pane: PaneView) -> Bool {
+        pane === focused && window?.isKeyWindow == true && NSApp.isActive
     }
 
     /// The title bar shows the name of the window too, the tab only the title of the pane.

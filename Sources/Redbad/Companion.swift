@@ -1,0 +1,248 @@
+import AppKit
+import SwiftUI
+
+/// What Claude Code does in a pane. Its hooks tell Redbad through redbad://claude links.
+enum ClaudeState: String {
+    case working, input, done, idle
+
+    /// The order in the list: what needs action comes first.
+    var rank: Int {
+        switch self {
+        case .input: 0
+        case .done: 1
+        case .working: 2
+        case .idle: 3
+        }
+    }
+}
+
+/// A window next to the terminal windows that shows what goes on in their panes:
+/// Claude sessions, and the programs that are running.
+@MainActor
+final class Companion: NSObject, NSWindowDelegate {
+    let window: NSWindow
+    private let model = CompanionModel()
+    /// The tabs of every terminal window, in the order they are shown.
+    private let tabs: @MainActor () -> [[TabView]]
+    private var timer: Timer?
+
+    init(tabs: @escaping @MainActor () -> [[TabView]], go: @escaping @MainActor (PaneView) -> Void) {
+        self.tabs = tabs
+        window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 360, height: 460),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        super.init()
+        window.title = "Redbad Companion"
+        window.isReleasedWhenClosed = false
+        // Never part of a terminal window.
+        window.tabbingMode = .disallowed
+        window.contentMinSize = NSSize(width: 260, height: 200)
+        window.contentView = NSHostingView(rootView: CompanionView(model: model, go: go))
+        window.delegate = self
+        // Restores the place and size it had before, if any.
+        window.center()
+        window.setFrameAutosaveName("Companion")
+    }
+
+    /// Whether it was open when Redbad quit.
+    static var wasOpen: Bool {
+        get { UserDefaults.standard.bool(forKey: "companionOpen") }
+        set { UserDefaults.standard.set(newValue, forKey: "companionOpen") }
+    }
+
+    /// Closes it when it is in front, and otherwise brings it to the front.
+    func toggle() {
+        if window.isKeyWindow { window.performClose(nil) } else { show() }
+    }
+
+    func show(_ page: CompanionModel.Page? = nil) {
+        if let page { model.page = page }
+        refresh()
+        // macOS sends no event when a program starts or stops in a pane, so look again and again.
+        timer = timer ?? Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refresh() }
+        }
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
+        model.focusRequests += 1
+        Self.wasOpen = true
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        timer?.invalidate()
+        timer = nil
+        Self.wasOpen = false
+    }
+
+    func refresh() {
+        var claude: [CompanionRow] = []
+        var running: [CompanionRow] = []
+        for windowTabs in tabs() {
+            for (index, tab) in windowTabs.enumerated() {
+                // The same number as in Cmd+1 to Cmd+9.
+                let location = windowTabs.count > 1 ? "\(tab.name) › Tab \(index + 1)" : tab.name
+                for pane in tab.panes {
+                    // Claude stopped without its SessionEnd hook, for example when it crashed.
+                    if pane.claude != nil, !pane.isRunningProgram { pane.claude = nil }
+                    if let state = pane.claude {
+                        claude.append(CompanionRow(pane: pane, title: pane.title, detail: "\(location) · \(pane.folder ?? "")", state: state))
+                    } else if pane.isRunningProgram {
+                        running.append(CompanionRow(pane: pane, title: pane.program ?? pane.title, detail: "\(location) · \(pane.folder ?? "")"))
+                    }
+                }
+            }
+        }
+        // Stable, so rows with the same state keep the order of the windows.
+        model.claude = claude.enumerated().sorted { ($0.element.state!.rank, $0.offset) < ($1.element.state!.rank, $1.offset) }.map(\.element)
+        model.running = running
+    }
+}
+
+@MainActor @Observable
+final class CompanionModel {
+    enum Page: Int { case claude = 1, running }
+
+    var page = Page.claude
+    var claude: [CompanionRow] = []
+    var running: [CompanionRow] = []
+    var selected: ObjectIdentifier?
+    /// Goes up each time the window is shown, so the list gets the keyboard focus again.
+    var focusRequests = 0
+
+    var rows: [CompanionRow] { page == .claude ? claude : running }
+}
+
+struct CompanionRow: Identifiable {
+    let pane: PaneView
+    let title: String
+    let detail: String
+    var state: ClaudeState?
+
+    var id: ObjectIdentifier { ObjectIdentifier(pane) }
+}
+
+private struct CompanionView: View {
+    @Bindable var model: CompanionModel
+    let go: @MainActor (PaneView) -> Void
+    @FocusState private var hasFocus: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("View", selection: $model.page) {
+                Text("Claude").tag(CompanionModel.Page.claude)
+                Text("Running").tag(CompanionModel.Page.running)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(10)
+            Divider()
+            if model.rows.isEmpty {
+                Text(model.page == .claude
+                     ? "No Claude sessions.\n\nA session shows up after its first prompt, once the Claude Code hooks from the README are set up."
+                     : "No programs are running.")
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(24)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollViewReader { scroller in
+                    ScrollView {
+                        LazyVStack(spacing: 2) {
+                            ForEach(model.rows) { row in
+                                RowView(row: row, isSelected: row.id == model.selected)
+                                    .id(row.id)
+                                    .onTapGesture {
+                                        model.selected = row.id
+                                        go(row.pane)
+                                    }
+                            }
+                        }
+                        .padding(6)
+                    }
+                    .onChange(of: model.selected) { _, id in
+                        if let id { scroller.scrollTo(id) }
+                    }
+                }
+            }
+        }
+        .focusable()
+        .focusEffectDisabled()
+        .focused($hasFocus)
+        .onKeyPress(.upArrow) { move(-1) }
+        .onKeyPress(.downArrow) { move(1) }
+        .onKeyPress(.return) {
+            guard let row = model.rows.first(where: { $0.id == model.selected }) else { return .ignored }
+            go(row.pane)
+            return .handled
+        }
+        .onChange(of: model.focusRequests, initial: true) { hasFocus = true }
+    }
+
+    private func move(_ step: Int) -> KeyPress.Result {
+        let rows = model.rows
+        guard !rows.isEmpty else { return .ignored }
+        let index = rows.firstIndex { $0.id == model.selected }.map { $0 + step } ?? (step > 0 ? 0 : rows.count - 1)
+        model.selected = rows[min(max(index, 0), rows.count - 1)].id
+        return .handled
+    }
+}
+
+private struct RowView: View {
+    let row: CompanionRow
+    let isSelected: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            indicator.frame(width: 14)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(row.title)
+                    .font(.system(size: 13, weight: needsAction ? .semibold : .regular))
+                Text(row.detail)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+            .lineLimit(1)
+            .truncationMode(.middle)
+            Spacer(minLength: 0)
+            if let label {
+                Text(label).font(.system(size: 11, weight: .medium)).foregroundStyle(color)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: 6).fill(isSelected ? Color.accentColor.opacity(0.25) : .clear))
+        .contentShape(Rectangle())
+    }
+
+    private var needsAction: Bool { row.state == .input || row.state == .done }
+
+    @ViewBuilder private var indicator: some View {
+        if row.state == .working {
+            ProgressView().controlSize(.small).scaleEffect(0.7)
+        } else {
+            Circle().fill(color).frame(width: 8, height: 8)
+        }
+    }
+
+    private var label: String? {
+        switch row.state {
+        case .input: "needs input"
+        case .done: "done"
+        case .working: "working"
+        case .idle, nil: nil
+        }
+    }
+
+    private var color: Color {
+        switch row.state {
+        case .input: .orange
+        case .done: .green
+        case .working: .blue
+        case .idle: .gray
+        case nil: Color(nsColor: .redbad)
+        }
+    }
+}

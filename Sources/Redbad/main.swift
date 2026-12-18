@@ -9,8 +9,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private var linkedLayout: String?
     private var isLaunched = false
 
+    private lazy var companion = Companion(
+        tabs: { [unowned self] in tabsByWindow().map { $0.compactMap { tab($0) } } },
+        go: { [unowned self] in go(to: $0) }
+    )
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         isLaunched = true
+        // First, so the terminal windows end up in front of it.
+        if Companion.wasOpen { companion.window.orderFront(nil) }
         if let problem = openLayoutsAtStart() { report(problem) }
         if let linkedLayout { showLayout(linkedLayout) }
         if windows.isEmpty { newWindow(nil) }
@@ -22,6 +29,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// macOS starts Redbad first when it isn't running.
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
+            if url.host()?.lowercased() == "claude" {
+                updateClaude(url)
+                continue
+            }
             var name = String(url.path(percentEncoded: false).dropFirst())
             guard url.host()?.lowercased() == "layout", !name.isEmpty else {
                 report("Redbad can't open this link: \(url.absoluteString)\nUse redbad://layout/ and the name of a layout.")
@@ -34,6 +45,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             }
             if isLaunched { showLayout(name) } else { linkedLayout = name }
         }
+    }
+
+    /// From Claude Code hooks: redbad://claude?pane=<REDBAD_PANE>&state=<working, input, done or end>.
+    private func updateClaude(_ url: URL) {
+        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let value = { (name: String) in query.first { $0.name == name }?.value }
+        let tabs = windows.compactMap(tab)
+        // A pane that is gone, or a hook from another terminal app.
+        guard let tab = tabs.first(where: { $0.panes.contains { $0.id == value("pane") } }),
+              let pane = tab.panes.first(where: { $0.id == value("pane") }) else { return }
+        var state = value("state").flatMap(ClaudeState.init)
+        let isLookedAt = tab.isLookedAt(pane)
+        if state == .done, isLookedAt { state = .idle }
+        if state == .input || state == .done, !isLookedAt, pane.claude != state { NSSound(named: "Glass")?.play() }
+        pane.claude = state
+        companion.refresh()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
@@ -130,7 +157,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             if front.isMiniaturized { front.deminiaturize(nil) }
             front.makeKeyAndOrderFront(nil)
         } else if let layout = loadLayout(name) {
-            open(layout, named: name, after: NSApp.mainWindow ?? windows.max { $0.windowNumber < $1.windowNumber })
+            open(layout, named: name, after: NSApp.mainWindow.flatMap(tab)?.window ?? windows.max { $0.windowNumber < $1.windowNumber })
         }
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -252,7 +279,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // A layout that isn't open keeps its name too.
         let layouts = (try? Config.load())?.layouts.keys.map { $0 } ?? []
         let window = makeWindow(named: randomWindowName(except: Set(windows.compactMap(tab).map(\.name) + layouts)))
-        place(window, after: NSApp.mainWindow)
+        place(window, after: NSApp.mainWindow.flatMap(tab)?.window)
         show(window, in: NSHomeDirectory())
     }
 
@@ -336,14 +363,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     @objc func goToPane(_ sender: NSMenuItem) {
-        // No window means the pane closed while the menu was open.
-        guard let pane = sender.representedObject as? PaneView, let window = pane.window else { return }
+        if let pane = sender.representedObject as? PaneView { go(to: pane) }
+    }
+
+    private func go(to pane: PaneView) {
+        // No window means the pane closed while the menu or companion was open.
+        guard let window = pane.window else { return }
         if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)
         tab(window)?.focus(pane)
     }
 
+    @objc func toggleCompanion(_ sender: Any?) { companion.toggle() }
+
+    /// In the companion, Cmd+1 and Cmd+2 switch between its views.
     @objc func selectTab(_ sender: NSMenuItem) {
+        if NSApp.mainWindow === companion.window { return companion.show(CompanionModel.Page(rawValue: sender.tag)) }
         guard let tabs = NSApp.mainWindow?.tabGroup?.windows, tabs.indices.contains(sender.tag - 1) else { return }
         tabs[sender.tag - 1].makeKeyAndOrderFront(nil)
     }
@@ -368,7 +403,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     /// Closes the current pane, or the tab if it is the only one.
     @objc func closePane(_ sender: Any?) {
-        guard let window = NSApp.mainWindow, let tab = tab(window) else { return }
+        guard let window = NSApp.mainWindow else { return }
+        // The companion.
+        guard let tab = tab(window) else { return window.performClose(sender) }
         guard tab.panes.count > 1 else { return window.performClose(sender) }
         let pane = tab.focused
         if confirmStopping(pane.isRunningProgram ? 1 : 0, "Close this pane?", button: "Close") { tab.close(pane) }
@@ -392,7 +429,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         // Only list the tabs that exist.
         if menuItem.action == #selector(selectTab(_:)) {
-            menuItem.isHidden = menuItem.tag > NSApp.mainWindow?.tabGroup?.windows.count ?? 1
+            let count = NSApp.mainWindow === companion.window ? 2 : NSApp.mainWindow?.tabGroup?.windows.count ?? 1
+            menuItem.isHidden = menuItem.tag > count
         }
         if menuItem.action == #selector(reopenLayout(_:)), NSApp.mainWindow.flatMap(tab)?.layout == nil { return false }
         if menuItem.action == #selector(chooseConfigFolder(_:)) {
@@ -509,6 +547,7 @@ func makeMenu() -> NSMenu {
         item("New Window", #selector(AppDelegate.newWindow(_:)), "n"),
         item("New Tab", #selector(AppDelegate.newWindowForTab(_:)), "t"),
         item("Overview…", #selector(AppDelegate.showOverview(_:)), "k"),
+        item("Companion", #selector(AppDelegate.toggleCompanion(_:)), "k", .shift),
         item("Close Pane", #selector(AppDelegate.closePane(_:)), "w"),
         item("Close Window", #selector(AppDelegate.closeWindow(_:)), "w", .shift),
     ])

@@ -8,6 +8,12 @@ final class PaneView: NSView, LocalProcessTerminalViewDelegate {
 
     private(set) var title = "Redbad"
 
+    /// In the environment of the shell as REDBAD_PANE, so Claude Code hooks can say which pane they come from.
+    let id = UUID().uuidString
+
+    /// Set by Claude Code hooks. nil when Claude doesn't run here.
+    var claude: ClaudeState?
+
     /// The view that should receive keyboard input.
     var focusTarget: NSView { terminal }
 
@@ -59,7 +65,7 @@ final class PaneView: NSView, LocalProcessTerminalViewDelegate {
         let shell = env["SHELL"] ?? "/bin/zsh"
         // SwiftTerm's defaults leave these out. Without SSH_AUTH_SOCK, git over SSH can't reach the agent.
         // PATH is left out on purpose: the login shell sets it up.
-        let extra = ["SHELL=\(shell)", "TERM_PROGRAM=Redbad"]
+        let extra = ["SHELL=\(shell)", "TERM_PROGRAM=Redbad", "REDBAD_PANE=\(id)"]
             + ["SSH_AUTH_SOCK", "TMPDIR"].compactMap { key in env[key].map { "\(key)=\($0)" } }
 
         terminal.startProcess(
@@ -104,10 +110,16 @@ final class PaneView: NSView, LocalProcessTerminalViewDelegate {
 
     /// What runs here and in which folder, such as "claude - redbad", or "zsh - redbad" at the prompt.
     var summary: String {
-        guard let shell = shellInfo, let program = programName(pid_t(bitPattern: shell.e_tpgid)),
-              let directory = currentDirectory else { return title }
-        let folder = directory == NSHomeDirectory() ? "~" : (directory as NSString).lastPathComponent
+        guard let program, let folder else { return title }
         return "\(program) - \(folder)"
+    }
+
+    /// The program that has control of the terminal, or the shell at the prompt.
+    var program: String? { shellInfo.flatMap { programName(pid_t(bitPattern: $0.e_tpgid)) } }
+
+    /// The name of the current folder, or ~ for the home folder.
+    var folder: String? {
+        currentDirectory.map { $0 == NSHomeDirectory() ? "~" : ($0 as NSString).lastPathComponent }
     }
 
     private var shellInfo: proc_bsdinfo? {
