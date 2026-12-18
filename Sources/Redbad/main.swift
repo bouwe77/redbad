@@ -374,6 +374,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         if confirmStopping(pane.isRunningProgram ? 1 : 0, "Close this pane?", button: "Close") { tab.close(pane) }
     }
 
+    /// Closes all tabs of the current window. Asks first if programs are still running.
+    @objc func closeWindow(_ sender: Any?) {
+        guard let current = NSApp.mainWindow, let tabs = tabsByWindow().first(where: { $0.contains(current) }) else { return }
+        let running = tabs.compactMap(tab).map(\.runningPrograms).reduce(0, +)
+        guard confirmStopping(running, "Close this window?", button: "Close") else { return }
+        tabs.forEach { $0.close() }
+    }
+
     /// macOS calls this before it shows a menu or looks for a shortcut.
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         // Only list the tabs that exist.
@@ -494,6 +502,7 @@ func makeMenu() -> NSMenu {
         item("New Tab", #selector(AppDelegate.newWindowForTab(_:)), "t"),
         item("Overview…", #selector(AppDelegate.showOverview(_:)), "k"),
         item("Close Pane", #selector(AppDelegate.closePane(_:)), "w"),
+        item("Close Window", #selector(AppDelegate.closeWindow(_:)), "w", .shift),
     ])
     add("Edit", [
         item("Copy", #selector(NSText.copy(_:)), "c"),

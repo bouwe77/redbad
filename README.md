@@ -18,6 +18,7 @@ A small terminal app for macOS with keyboard shortcuts to manage windows, tabs a
 | Add a pane on that side | `Cmd+Shift+arrow` |
 | Focus the pane on that side | `Cmd+arrow` |
 | Close the current pane | `Cmd+W` |
+| Close the current window, with all its tabs | `Cmd+Shift+W` |
 | Save this window as a layout | `Cmd+S` |
 | Reopen the layout of this window | `Cmd+R` |
 | Open the config file | `Cmd+,` |
