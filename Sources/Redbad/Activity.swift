@@ -74,18 +74,14 @@ final class Activity: NSObject, NSWindowDelegate {
         return true
     }
 
-    func switchPage() {
-        model.page = model.page == .claude ? .running : .claude
-    }
-
     func windowDidResignKey(_ notification: Notification) {
         // The window doesn't hear Cmd being let go when it is not in front.
         model.showsNumbers = false
     }
 
-    /// Whether it was open when Redbad quit. Saved under its old name, Companion.
+    /// Whether it was open when Redbad quit. Saved under its old name, Companion. Open the first time.
     static var wasOpen: Bool {
-        get { UserDefaults.standard.bool(forKey: "companionOpen") }
+        get { UserDefaults.standard.object(forKey: "companionOpen") as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: "companionOpen") }
     }
 
@@ -94,14 +90,15 @@ final class Activity: NSObject, NSWindowDelegate {
         if window.isKeyWindow { window.performClose(nil) } else { show() }
     }
 
-    func show(_ page: ActivityModel.Page? = nil) {
-        if let page { model.page = page }
+    /// Without key, it only comes on screen, behind the window you work in.
+    func show(key: Bool = true) {
         refresh()
         // macOS sends no event when a program starts or stops in a pane, so look again and again.
         timer = timer ?? Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
         }
         if window.isMiniaturized { window.deminiaturize(nil) }
+        guard key else { return window.orderFront(nil) }
         window.makeKeyAndOrderFront(nil)
         model.focusRequests += 1
         Self.wasOpen = true
@@ -113,9 +110,14 @@ final class Activity: NSObject, NSWindowDelegate {
         Self.wasOpen = false
     }
 
+    /// A Claude hook reached Redbad, so the hooks are set up and Claude rows can show.
+    func noteClaude() {
+        model.usesClaude = true
+    }
+
     func refresh() {
         var claude: [ActivityRow] = []
-        var running: [ActivityRow] = []
+        var programs: [ActivityRow] = []
         for windowTabs in tabs() {
             for (index, tab) in windowTabs.enumerated() {
                 // Counted from the left, as in the tab bar.
@@ -126,31 +128,50 @@ final class Activity: NSObject, NSWindowDelegate {
                     if let state = pane.claude {
                         claude.append(ActivityRow(pane: pane, title: pane.title, detail: "\(location) · \(pane.folder ?? "")", state: state, since: pane.claudeSince))
                     } else if pane.isRunningProgram {
-                        running.append(ActivityRow(pane: pane, title: pane.program ?? pane.title, detail: "\(location) · \(pane.folder ?? "")", ports: pane.listeningPorts))
+                        programs.append(ActivityRow(pane: pane, title: pane.program ?? pane.title, detail: "\(location) · \(pane.folder ?? "")", ports: pane.listeningPorts))
                     }
                 }
             }
         }
         // Stable, so rows with the same state keep the order of the windows.
         model.claude = claude.enumerated().sorted { ($0.element.state!.rank, $0.offset) < ($1.element.state!.rank, $1.offset) }.map(\.element)
-        model.running = running
+        model.programs = programs
     }
 }
 
 @MainActor @Observable
 final class ActivityModel {
-    enum Page: Int { case claude = 1, running }
-
-    var page = Page.claude
     var claude: [ActivityRow] = []
-    var running: [ActivityRow] = []
+    var programs: [ActivityRow] = []
+
+    // Saved in the app settings: they are clicked, not written by hand like the config file.
+    /// Until a Claude hook reaches Redbad, there are no Claude rows and no filters.
+    var usesClaude = UserDefaults.standard.bool(forKey: "usesClaude") {
+        didSet { UserDefaults.standard.set(usesClaude, forKey: "usesClaude") }
+    }
+    var showsClaude = UserDefaults.standard.object(forKey: "showsClaude") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showsClaude, forKey: "showsClaude") }
+    }
+    var showsPrograms = UserDefaults.standard.object(forKey: "showsPrograms") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showsPrograms, forKey: "showsPrograms") }
+    }
     var selected: ObjectIdentifier?
     /// While Cmd is held down: shows which row Cmd+1 to Cmd+9 go to.
     var showsNumbers = false
     /// Goes up each time the window is shown, so the list gets the keyboard focus again.
     var focusRequests = 0
 
-    var rows: [ActivityRow] { page == .claude ? claude : running }
+    /// Claude first, so what needs action gets the low numbers of Cmd+1 to Cmd+9.
+    var rows: [ActivityRow] {
+        guard usesClaude else { return programs }
+        return (showsClaude ? claude : []) + (showsPrograms ? programs : [])
+    }
+
+    var emptyText: String {
+        if !usesClaude { return "No programs are running." }
+        if !showsClaude, !showsPrograms { return "Turn on Claude or Programs to see them." }
+        return "No Claude sessions or programs are running."
+    }
 }
 
 struct ActivityRow: Identifiable {
@@ -171,18 +192,18 @@ private struct ActivityView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("View", selection: $model.page) {
-                Text("Claude").tag(ActivityModel.Page.claude)
-                Text("Running").tag(ActivityModel.Page.running)
+            if model.usesClaude {
+                HStack(spacing: 16) {
+                    Toggle("Claude", isOn: $model.showsClaude)
+                    Toggle("Programs", isOn: $model.showsPrograms)
+                    Spacer()
+                }
+                .toggleStyle(.checkbox)
+                .padding(10)
+                Divider()
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(10)
-            Divider()
             if model.rows.isEmpty {
-                Text(model.page == .claude
-                     ? "No Claude sessions.\n\nA session shows up after its first prompt, once the Claude Code hooks from the README are set up."
-                     : "No programs are running.")
+                Text(model.emptyText)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(24)

@@ -79,17 +79,18 @@ front if it is already open. This only works with the installed app, not when de
 
 ## Activity
 
-The Activity window sits next to your terminal windows. `Cmd+Shift+K` shows it, or hides it
-when it is in front. Move it wherever you like: Redbad remembers where it was, and opens it
-again at start if it was open when you quit. Use the arrow keys and Enter, or click, to go to
-a pane, or press `Cmd+1` to `Cmd+9` for the first nine rows: hold `Cmd` to see their numbers.
-`Cmd+Option+Left` and `Cmd+Option+Right` switch between its two views:
+The Activity window sits next to your terminal windows and lists what runs in their panes, in
+all windows and tabs. It is open from the start. `Cmd+Shift+K` shows it, or hides it when it is
+in front. Move it wherever you like: Redbad remembers where it was, and whether it was open.
+Use the arrow keys and Enter, or click, to go to a pane, or press `Cmd+1` to `Cmd+9` for the
+first nine rows: hold `Cmd` to see their numbers.
 
-- **Claude**: every pane where Claude Code runs, and what it does: *working*, *needs input* or
-  *done*, and for how long. Panes that need you come first, with a sound when they change.
-  *Done* stays until you have visited the pane.
-- **Running**: every pane where a program runs, such as a dev server, in all windows and tabs,
-  with the ports it listens on. Click a port to open it in the browser.
+- **Programs**, such as a dev server, with the ports they listen on. Click a port to open it in
+  the browser.
+- **Claude** sessions, once you have set up the hooks below. Each shows what Claude does:
+  *working*, *needs input* or *done*, and for how long. They come first, with the ones that
+  need you at the top, and a sound when that changes. *Done* stays until you have visited the
+  pane. Checkboxes at the top show or hide Claude sessions and programs.
 
 Claude Code tells Redbad what it does through hooks. Add these to `~/.claude/settings.json`.
 They do nothing in other terminal apps, and they don't start Redbad again after you quit it.

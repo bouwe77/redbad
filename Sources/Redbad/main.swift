@@ -17,7 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     func applicationDidFinishLaunching(_ notification: Notification) {
         isLaunched = true
         // First, so the terminal windows end up in front of it.
-        if Activity.wasOpen { activity.window.orderFront(nil) }
+        if Activity.wasOpen { activity.show(key: false) }
         if let problem = openLayoutsAtStart() { report(problem) }
         if let linkedLayout { showLayout(linkedLayout) }
         if windows.isEmpty { newWindow(nil) }
@@ -55,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // A pane that is gone, or a hook from another terminal app.
         guard let tab = tabs.first(where: { $0.panes.contains { $0.id == value("pane") } }),
               let pane = tab.panes.first(where: { $0.id == value("pane") }) else { return }
+        activity.noteClaude()
         var state = value("state").flatMap(ClaudeState.init)
         let isLookedAt = tab.isLookedAt(pane)
         if state == .done, isLookedAt { state = .idle }
@@ -378,9 +379,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     /// The tag is -1 for the previous tab and 1 for the next. Continues at the other end.
     /// macOS has actions for this too, but they did nothing in our tests.
-    /// In the Activity window it switches between its views.
     @objc func stepTab(_ sender: NSMenuItem) {
-        if NSApp.mainWindow === activity.window { return activity.switchPage() }
         guard let window = NSApp.mainWindow, let tabs = window.tabGroup?.windows,
               let index = tabs.firstIndex(of: window) else { return }
         tabs[(index + sender.tag + tabs.count) % tabs.count].makeKeyAndOrderFront(nil)
