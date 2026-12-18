@@ -88,9 +88,9 @@ final class Companion: NSObject, NSWindowDelegate {
                     // Claude stopped without its SessionEnd hook, for example when it crashed.
                     if pane.claude != nil, !pane.isRunningProgram { pane.claude = nil }
                     if let state = pane.claude {
-                        claude.append(CompanionRow(pane: pane, title: pane.title, detail: "\(location) · \(pane.folder ?? "")", state: state))
+                        claude.append(CompanionRow(pane: pane, title: pane.title, detail: "\(location) · \(pane.folder ?? "")", state: state, since: pane.claudeSince))
                     } else if pane.isRunningProgram {
-                        running.append(CompanionRow(pane: pane, title: pane.program ?? pane.title, detail: "\(location) · \(pane.folder ?? "")"))
+                        running.append(CompanionRow(pane: pane, title: pane.program ?? pane.title, detail: "\(location) · \(pane.folder ?? "")", ports: pane.listeningPorts))
                     }
                 }
             }
@@ -120,6 +120,8 @@ struct CompanionRow: Identifiable {
     let title: String
     let detail: String
     var state: ClaudeState?
+    var since: Date?
+    var ports: [Int] = []
 
     var id: ObjectIdentifier { ObjectIdentifier(pane) }
 }
@@ -210,6 +212,11 @@ private struct RowView: View {
             if let label {
                 Text(label).font(.system(size: 11, weight: .medium)).foregroundStyle(color)
             }
+            ForEach(row.ports, id: \.self) { port in
+                // Opens the dev server in the browser.
+                Link(":\(port)", destination: URL(string: "http://localhost:\(port)")!)
+                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+            }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
@@ -228,12 +235,14 @@ private struct RowView: View {
     }
 
     private var label: String? {
-        switch row.state {
+        let name = switch row.state {
         case .input: "needs input"
         case .done: "done"
         case .working: "working"
-        case .idle, nil: nil
+        case .idle, nil: nil as String?
         }
+        guard let name else { return nil }
+        return row.since.map { "\(name) · \(duration(since: $0))" } ?? name
     }
 
     private var color: Color {
@@ -244,5 +253,15 @@ private struct RowView: View {
         case .idle: .gray
         case nil: Color(nsColor: .redbad)
         }
+    }
+}
+
+/// Short and rough, such as "<1m", "4m" or "1h 5m". The list updates every 1.5 seconds, so seconds would only flicker.
+func duration(since start: Date, now: Date = .now) -> String {
+    let minutes = Int(now.timeIntervalSince(start) / 60)
+    switch minutes {
+    case ..<1: return "<1m"
+    case ..<60: return "\(minutes)m"
+    default: return minutes % 60 == 0 ? "\(minutes / 60)h" : "\(minutes / 60)h \(minutes % 60)m"
     }
 }

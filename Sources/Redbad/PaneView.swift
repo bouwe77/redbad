@@ -12,7 +12,12 @@ final class PaneView: NSView, LocalProcessTerminalViewDelegate {
     let id = UUID().uuidString
 
     /// Set by Claude Code hooks. nil when Claude doesn't run here.
-    var claude: ClaudeState?
+    var claude: ClaudeState? {
+        didSet { if claude != oldValue { claudeSince = .now } }
+    }
+
+    /// When Claude got its current state.
+    private(set) var claudeSince = Date.now
 
     /// The view that should receive keyboard input.
     var focusTarget: NSView { terminal }
@@ -65,7 +70,8 @@ final class PaneView: NSView, LocalProcessTerminalViewDelegate {
         let shell = env["SHELL"] ?? "/bin/zsh"
         // SwiftTerm's defaults leave these out. Without SSH_AUTH_SOCK, git over SSH can't reach the agent.
         // PATH is left out on purpose: the login shell sets it up.
-        let extra = ["SHELL=\(shell)", "TERM_PROGRAM=Redbad", "REDBAD_PANE=\(id)"]
+        // Hooks check that REDBAD_PID still runs: `open` would start Redbad again after you quit it.
+        let extra = ["SHELL=\(shell)", "TERM_PROGRAM=Redbad", "REDBAD_PANE=\(id)", "REDBAD_PID=\(getpid())"]
             + ["SSH_AUTH_SOCK", "TMPDIR"].compactMap { key in env[key].map { "\(key)=\($0)" } }
 
         terminal.startProcess(
@@ -131,6 +137,12 @@ final class PaneView: NSView, LocalProcessTerminalViewDelegate {
         return info
     }
 
+    /// The TCP ports that programs in this pane listen on, such as 3000 for a dev server.
+    var listeningPorts: [Int] {
+        guard terminal.process.running, terminal.process.shellPid > 0 else { return [] }
+        return Set(descendants(of: terminal.process.shellPid).flatMap(listeningPorts(of:))).sorted()
+    }
+
     /// The folder the shell is in right now. Asks macOS, so it works with any shell setup.
     var currentDirectory: String? {
         var info = proc_vnodepathinfo()
@@ -155,6 +167,32 @@ final class PaneView: NSView, LocalProcessTerminalViewDelegate {
     }
     func sizeChanged(source: LocalProcessTerminalView, newCols: Int, newRows: Int) {}
     func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
+}
+
+/// All processes below this one, not the process itself.
+private func descendants(of pid: pid_t) -> [pid_t] {
+    // ponytail: at most 256 children per process, more are left out.
+    var children = [pid_t](repeating: 0, count: 256)
+    _ = proc_listchildpids(pid, &children, Int32(children.count * MemoryLayout<pid_t>.size))
+    return children.filter { $0 > 0 }.flatMap { [$0] + descendants(of: $0) }
+}
+
+/// The TCP ports a process listens on. Asks macOS directly, which is much faster than running lsof.
+private func listeningPorts(of pid: pid_t) -> [Int] {
+    let fdSize = MemoryLayout<proc_fdinfo>.stride
+    var fds = [proc_fdinfo](repeating: proc_fdinfo(), count: 1024)
+    let bytes = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, &fds, Int32(fds.count * fdSize))
+    guard bytes > 0 else { return [] }
+    return fds.prefix(Int(bytes) / fdSize).compactMap { fd in
+        guard fd.proc_fdtype == PROX_FDTYPE_SOCKET else { return nil }
+        var info = socket_fdinfo()
+        let size = Int32(MemoryLayout<socket_fdinfo>.size)
+        guard proc_pidfdinfo(pid, fd.proc_fd, PROC_PIDFDSOCKETINFO, &info, size) == size,
+              info.psi.soi_kind == SOCKINFO_TCP,
+              info.psi.soi_proto.pri_tcp.tcpsi_state == TSI_S_LISTEN else { return nil }
+        // The port is in network byte order.
+        return Int(UInt16(bigEndian: UInt16(truncatingIfNeeded: info.psi.soi_proto.pri_tcp.tcpsi_ini.insi_lport)))
+    }
 }
 
 /// The name a program was started with. The file name is less useful: for `claude` that is a version number.

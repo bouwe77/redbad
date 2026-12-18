@@ -86,22 +86,23 @@ again at start if it was open when you quit. Use the arrow keys and Enter, or cl
 a pane. `Cmd+1` and `Cmd+2` switch between its two views:
 
 - **Claude**: every pane where Claude Code runs, and what it does: *working*, *needs input* or
-  *done*. Panes that need you come first, with a sound when they change. *Done* stays until you
-  have visited the pane.
-- **Running**: every pane where a program runs, such as a dev server, in all windows and tabs.
+  *done*, and for how long. Panes that need you come first, with a sound when they change.
+  *Done* stays until you have visited the pane.
+- **Running**: every pane where a program runs, such as a dev server, in all windows and tabs,
+  with the ports it listens on. Click a port to open it in the browser.
 
 Claude Code tells Redbad what it does through hooks. Add these to `~/.claude/settings.json`.
-They do nothing in other terminal apps.
+They do nothing in other terminal apps, and they don't start Redbad again after you quit it.
 
 ```json
 {
   "hooks": {
-    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "[ -z \"$REDBAD_PANE\" ] || open -g \"redbad://claude?pane=$REDBAD_PANE&state=working\"" }] }],
-    "PostToolUse": [{ "hooks": [{ "type": "command", "command": "[ -z \"$REDBAD_PANE\" ] || open -g \"redbad://claude?pane=$REDBAD_PANE&state=working\"" }] }],
-    "PreToolUse": [{ "matcher": "AskUserQuestion", "hooks": [{ "type": "command", "command": "[ -z \"$REDBAD_PANE\" ] || open -g \"redbad://claude?pane=$REDBAD_PANE&state=input\"" }] }],
-    "Notification": [{ "matcher": "permission_prompt|elicitation_dialog", "hooks": [{ "type": "command", "command": "[ -z \"$REDBAD_PANE\" ] || open -g \"redbad://claude?pane=$REDBAD_PANE&state=input\"" }] }],
-    "Stop": [{ "hooks": [{ "type": "command", "command": "[ -z \"$REDBAD_PANE\" ] || open -g \"redbad://claude?pane=$REDBAD_PANE&state=done\"" }] }],
-    "SessionEnd": [{ "hooks": [{ "type": "command", "command": "[ -z \"$REDBAD_PANE\" ] || open -g \"redbad://claude?pane=$REDBAD_PANE&state=end\"" }] }]
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "! kill -0 \"$REDBAD_PID\" 2>/dev/null || open -g \"redbad://claude?pane=$REDBAD_PANE&state=working\"" }] }],
+    "PostToolUse": [{ "hooks": [{ "type": "command", "command": "! kill -0 \"$REDBAD_PID\" 2>/dev/null || open -g \"redbad://claude?pane=$REDBAD_PANE&state=working\"" }] }],
+    "PreToolUse": [{ "matcher": "AskUserQuestion", "hooks": [{ "type": "command", "command": "! kill -0 \"$REDBAD_PID\" 2>/dev/null || open -g \"redbad://claude?pane=$REDBAD_PANE&state=input\"" }] }],
+    "Notification": [{ "matcher": "permission_prompt|elicitation_dialog", "hooks": [{ "type": "command", "command": "! kill -0 \"$REDBAD_PID\" 2>/dev/null || open -g \"redbad://claude?pane=$REDBAD_PANE&state=input\"" }] }],
+    "Stop": [{ "hooks": [{ "type": "command", "command": "! kill -0 \"$REDBAD_PID\" 2>/dev/null || open -g \"redbad://claude?pane=$REDBAD_PANE&state=done\"" }] }],
+    "SessionEnd": [{ "hooks": [{ "type": "command", "command": "! kill -0 \"$REDBAD_PID\" 2>/dev/null || open -g \"redbad://claude?pane=$REDBAD_PANE&state=end\"" }] }]
   }
 }
 ```
