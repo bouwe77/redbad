@@ -492,6 +492,9 @@ func makeMenu() -> NSMenu {
     ]
 
     add("Redbad", [
+        // The standard window of macOS, with the name, icon and version from Info.plist.
+        NSMenuItem(title: "About Redbad", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: ""),
+        .separator(),
         item("Settings…", #selector(AppDelegate.openSettings(_:)), ","),
         item("Choose Config Folder…", #selector(AppDelegate.chooseConfigFolder(_:)), ""),
         .separator(),
