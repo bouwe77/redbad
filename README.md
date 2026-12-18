@@ -107,6 +107,11 @@ download yet.
 
 Use `swift run` to build and start Redbad without installing it.
 
+A version is a git tag such as `v0.3.0`. `install.sh` puts it in the app, so **Redbad > About
+Redbad** shows exactly what was built: `0.3.0`, or `0.3.0-2-g1a2b3c4` for 2 commits after that
+tag, with `-dirty` for uncommitted changes. `fix:` commits raise the patch number, `feat:`
+commits the minor number.
+
 ## Redbad?
 
 The UX of this app is inspired by Rex. Since "rex" is Latin for "king", I named my app

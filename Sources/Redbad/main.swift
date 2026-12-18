@@ -374,6 +374,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         if confirmStopping(pane.isRunningProgram ? 1 : 0, "Close this pane?", button: "Close") { tab.close(pane) }
     }
 
+    /// The standard window of macOS, with the name, icon and version from Info.plist.
+    /// Without the build number, which install.sh sets to the same version: otherwise it shows twice.
+    @objc func showAbout(_ sender: Any?) {
+        NSApp.orderFrontStandardAboutPanel(options: [.version: ""])
+    }
+
     /// Closes all tabs of the current window. Asks first if programs are still running.
     @objc func closeWindow(_ sender: Any?) {
         guard let current = NSApp.mainWindow, let tabs = tabsByWindow().first(where: { $0.contains(current) }) else { return }
@@ -492,8 +498,7 @@ func makeMenu() -> NSMenu {
     ]
 
     add("Redbad", [
-        // The standard window of macOS, with the name, icon and version from Info.plist.
-        NSMenuItem(title: "About Redbad", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: ""),
+        NSMenuItem(title: "About Redbad", action: #selector(AppDelegate.showAbout(_:)), keyEquivalent: ""),
         .separator(),
         item("Settings…", #selector(AppDelegate.openSettings(_:)), ","),
         item("Choose Config Folder…", #selector(AppDelegate.chooseConfigFolder(_:)), ""),
