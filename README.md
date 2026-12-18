@@ -1,12 +1,12 @@
 # Redbad
 
-<table>
+<table border="0">
 <tr>
-<td style="margin:0;padding:0">
+<td valign="top" style="margin:0;padding:0">
 A small terminal app for macOS with keyboard shortcuts to manage windows, tabs and panes.
 </td>
-<td>
-<img src="App/icon.png" alt="Redbad logo: a bearded king with a helmet, in white on red" width="60">
+<td valign="top">
+<img src="App/icon.png" alt="Redbad logo: a bearded king with a helmet, in white on red" width="60" style="margin:0;padding:0">
 </td>
 </tr>
 </table>
